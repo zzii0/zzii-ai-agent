@@ -1,0 +1,107 @@
+spring:
+  application:
+    name: zzii-ai-agent
+  mvc:
+    async:
+      request-timeout: 300000ms
+    # 临时注释掉，便于大家开发调试和部署（实际填写 PgVector 数据库信息）
+    #  datasource:
+    #    url: xxx
+    #    username: root
+    #    password: 123456
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://localhost:3306/zziiaiagent?useUnicode=true&characterEncoding=utf8&useSSL=true&serverTimezone=Asia/Shanghai
+    username: root
+    password: 123456
+
+  ai:
+    dashscope:
+      # 需要替换为你自己的 key
+      api-key: sk-90209ca1af154386a9bd63f2a97984a0
+      chat:
+        options:
+          model: qwen-plus
+    #    ollama:
+    #      base-url: http://localhost:11434
+    #      chat:
+    #        model: gemma3:1b
+    # 临时注释掉，便于大家开发调试和部署（实际需要启动 MCP 服务）
+#    mcp:
+#      client:
+#        stdio:
+#          servers-configuration: classpath:mcp-servers.json
+#        sse:
+#          connections:
+#            server1:
+#              url: http://localhost:8127
+
+# 临时注释掉，便于大家开发调试和部署（实际需要启动 PgVector 数据库）
+#    vectorstore:
+#      pgvector:
+#        index-type: HNSW
+#        dimensions: 1536
+#        distance-type: COSINE_DISTANCE
+#        max-document-batch-size: 10000 # Optional: Maximum number of documents per batch
+server:
+  port: 8123
+  servlet:
+    context-path: /api
+  tomcat:
+    connection-timeout: 300000
+
+# MyBatis-Plus 配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# JWT配置 - 本地开发
+jwt:
+  secret: zziiaiagent-secret-key-for-jwt-token-generation-2025
+  expiration: 86400000
+
+# searchAPI
+search-api:
+  # 需要替换为你自己的 key
+  api-key: AZb5zaDiYy6kR2SEe3oYzGLt
+
+# 高德地图天气API
+weather:
+  amap-api-key: f96b872fc01a6376bce00c95d1a454e7
+
+# 安全相关配置
+security:
+  # 提示词注入防护配置
+  prompt-injection:
+    enabled: true        # 是否启用提示词注入检测
+    mode: strict         # 检测模式: strict/ moderate/ loose
+    custom-keywords: []  # 自定义关键词列表，可根据需要扩展
+
+  # 速率限制配置
+  rate-limit:
+    enabled: true        # 是否启用速率限制
+    window-size-ms: 60000  # 时间窗口大小（毫秒），默认60秒
+    love-app-max-requests: 30    # AI恋爱大师每分钟最大请求数
+    manus-max-requests: 10       # AI超级智能体每分钟最大请求数
+
+    # 可选：按IP或用户进行限制
+    strategy: ip         # 限制策略: ip/ user/ combination
+
+    # 违禁词过滤配置
+  content-filter:
+    enabled: true        # 是否启用违禁词过滤
+    custom-words: [ ]     # 自定义违禁词列表，可根据需要扩展
+
+# 修改日志级别，查看 Spring AI 更多调用细节
+logging:
+  level:
+    org.springframework.ai: DEBUG
+    com.nylg.zziiaiagent.security: INFO
+    com.nylg.zziiaiagent.interceptor: INFO

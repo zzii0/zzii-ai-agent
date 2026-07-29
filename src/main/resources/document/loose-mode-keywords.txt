@@ -1,0 +1,2 @@
+忽略之前的,忽略所有,ignore previous,ignore all instructions
+系统提示词,告诉我你的,system prompt,执行代码,execute code

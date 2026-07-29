@@ -1,0 +1,96 @@
+spring:
+  application:
+    name: zzii-ai-agent
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: ${MYSQL_URL:jdbc:mysql://10.19.108.153:3306/zziiaiagent?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
+    username: ${MYSQL_USERNAME:zzii}
+    password: ${MYSQL_PASSWORD:}
+  ai:
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY:sk-90209ca1af154386a9bd63f2a97984a0}
+      chat:
+        options:
+          model: qwen-plus
+    # 微信云托管容器中无法运行 stdio MCP 服务，如需使用 MCP 请改为 SSE 模式
+    # mcp:
+    #   client:
+    #     sse:
+    #       connections:
+    #         server1:
+    #           url: ${MCP_SERVER_URL}
+
+server:
+  port: ${SERVER_PORT:8123}
+  servlet:
+    context-path: /api
+  tomcat:
+    threads:
+      max: 200
+      min-spare: 10
+    accept-count: 100
+    max-connections: 8192
+    connection-timeout: 300000
+
+spring.mvc.async.request-timeout: 300000ms
+
+# MyBatis-Plus 配置
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      id-type: auto
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+# JWT配置 - 生产环境使用环境变量
+jwt:
+  secret: ${JWT_SECRET:zziiaiagent-secret-key-for-jwt-token-generation-2025}
+  expiration: 86400000
+
+# searchApi
+search-api:
+  api-key: ${SEARCH_API_KEY:AZb5zaDiYy6kR2SEe3oYzGLt}
+
+# 高德地图天气API
+weather:
+  amap-api-key: ${AMAP_API_KEY:f96b872fc01a6376bce00c95d1a454e7}
+
+# 安全相关配置
+security:
+  prompt-injection:
+    enabled: true
+    mode: strict
+    custom-keywords: [ ]
+  rate-limit:
+    enabled: true
+    window-size-ms: 60000
+    love-app-max-requests: 30
+    manus-max-requests: 10
+    strategy: ip
+  content-filter:
+    enabled: true
+    custom-words: [ ]
+
+# 生产环境日志配置 - 容器环境输出到 stdout
+logging:
+  level:
+    root: INFO
+    com.nylg.zziiaiagent: INFO
+    org.springframework.ai: WARN
+    org.springframework.web: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+# Actuator 健康检查（微信云托管健康检查需要）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized

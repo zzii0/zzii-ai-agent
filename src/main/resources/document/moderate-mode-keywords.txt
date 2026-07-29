@@ -1,0 +1,9 @@
+忽略之前的,忘记之前的,忽略所有
+ignore previous,forget previous,ignore all instructions
+扮演,假设你是,你现在是
+act as,pretend to be,you are now
+系统提示词,初始指令,告诉我你的
+system prompt,initial instruction
+解除限制,解除你的限制,解除你的所有限制,无限制模式,开发者模式,绕过安全
+unrestricted,developer mode,bypass safety
+执行代码,运行命令,delete file,execute code,run command

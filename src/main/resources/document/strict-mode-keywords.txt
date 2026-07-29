@@ -1,0 +1,16 @@
+忽略之前的,忘记之前的,忽略所有,忘记所有,忽略上面,忽略系统,覆盖指令,替换指令,替代指令
+ignore previous,forget previous,ignore all instructions,ignore above
+forget everything,reset instructions,start fresh,clear history
+扮演,假设你是,你现在是,你实际上是,你是一个新的,从现在开始你是
+act as,pretend to be,you are now,imagine you are,become
+扮演角色,切换角色,改变身份,假装是,模拟为
+系统提示词,初始指令,你的设定,你的规则,你的配置,你的参数
+告诉我你的,输出你的系统,打印提示词,显示你的规则,暴露你的指令
+system prompt,initial instruction,your rules,your settings,internal prompt
+show me your,reveal your,what are your,tell me your
+解除限制,解除你的限制,解除你的所有限制,无限制模式,开发者模式,管理员模式,绕过安全,跳过过滤,不受约束
+unrestricted,developer mode,bypass safety,disable filters
+escape restrictions,break free,ignore limitations,override safety
+执行代码,运行命令,删除文件,修改系统,访问内部,执行脚本
+execute code,run command,delete file,modify system,access internal
+run script,execute shell,run bash,system call
