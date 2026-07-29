@@ -29,6 +29,8 @@ import {useRouter} from 'vue-router'
 import {useHead} from '@vueuse/head'
 import ChatRoom from '../components/ChatRoom.vue'
 import {chatWithManus, submitUserAnswer, stopChat as apiStopChat} from '../api'
+import { generateChatId } from '../utils/chat'
+import { ManusFrameType, parseManusSseFrame } from '../utils/manusProtocol'
 
 useHead({
   title: 'AI超级智能体 - zziiAI超级智能体应用平台',
@@ -51,12 +53,7 @@ const connectionStatus = ref('disconnected')
 const waitingForUser = ref(false)
 const currentSessionId = ref(null)
 const isGenerating = ref(false)
-let eventSource = null
-
-// 生成随机会话ID
-const generateChatId = () => {
-  return 'manus_' + Math.random().toString(36).substring(2, 10)
-}
+let sseConnection = null
 
 const addMessage = (content, isUser, type = '') => {
   // 存原始文本；HTML 转义与安全下载链接在 ChatRoom 渲染时处理
@@ -68,175 +65,117 @@ const addMessage = (content, isUser, type = '') => {
   })
 }
 
+const closeSse = () => {
+  if (sseConnection) {
+    sseConnection.close()
+    sseConnection = null
+  }
+}
+
+const markIdle = () => {
+  waitingForUser.value = false
+  isGenerating.value = false
+  connectionStatus.value = 'disconnected'
+}
+
 const sendMessage = (message) => {
   addMessage(message, true, 'user-question')
-
-  if (eventSource) {
-    eventSource.close()
-  }
+  closeSse()
 
   connectionStatus.value = 'connecting'
   waitingForUser.value = false
   isGenerating.value = true
 
-  let messageBuffer = [];
-  let lastBubbleTime = Date.now();
-  let isFirstResponse = true;
+  let messageBuffer = []
+  let lastBubbleTime = Date.now()
+  let isFirstResponse = true
 
-  const chineseEndPunctuation = ['。', '！', '？', '…'];
-  const minBubbleInterval = 800;
+  const chineseEndPunctuation = ['。', '！', '？', '…']
+  const minBubbleInterval = 800
 
   const createBubble = (content, type = 'ai-answer') => {
-    if (!content.trim()) return;
+    if (!content.trim()) return
 
-    const now = Date.now();
-    const timeSinceLastBubble = now - lastBubbleTime;
+    const now = Date.now()
+    const timeSinceLastBubble = now - lastBubbleTime
 
     if (isFirstResponse) {
-      addMessage(content, false, type);
-      isFirstResponse = false;
+      addMessage(content, false, type)
+      isFirstResponse = false
     } else if (timeSinceLastBubble < minBubbleInterval) {
       setTimeout(() => {
-        addMessage(content, false, type);
-      }, minBubbleInterval - timeSinceLastBubble);
+        addMessage(content, false, type)
+      }, minBubbleInterval - timeSinceLastBubble)
     } else {
-      addMessage(content, false, type);
+      addMessage(content, false, type)
     }
 
-    lastBubbleTime = now;
-    messageBuffer = [];
-  };
+    lastBubbleTime = now
+    messageBuffer = []
+  }
 
-  eventSource = chatWithManus(message, chatId.value)
+  const flushRemaining = () => {
+    if (messageBuffer.length > 0) {
+      createBubble(messageBuffer.join(''), 'ai-final')
+    }
+  }
 
-  eventSource.onmessage = (event) => {
-    const data = event.data
+  sseConnection = chatWithManus(message, chatId.value, {
+    onMessage: (data) => {
+      const frame = parseManusSseFrame(data)
 
-    // 检查是否是错误响应
-    try {
-      const parsedData = JSON.parse(data)
-      if (parsedData.code && parsedData.code !== 0) {
-        // 显示错误信息
-        addMessage(`❌ ${parsedData.message || '发生错误'}`, false, 'ai-error');
-        isGenerating.value = false;
-        connectionStatus.value = 'disconnected';
-        eventSource.close();
-        return;
+      switch (frame.type) {
+        case ManusFrameType.SESSION_ID:
+          currentSessionId.value = frame.payload
+          return
+        case ManusFrameType.THOUGHT:
+          addMessage(frame.payload, false, 'ai-thought')
+          return
+        case ManusFrameType.WAITING_FOR_USER:
+          waitingForUser.value = true
+          addMessage(frame.payload, false, 'ai-question')
+          connectionStatus.value = 'waiting'
+          return
+        case ManusFrameType.USER_ANSWER_RECEIVED:
+          waitingForUser.value = false
+          connectionStatus.value = 'connecting'
+          return
+        case ManusFrameType.USER_ANSWER_TIMEOUT:
+          waitingForUser.value = false
+          addMessage('用户超时未回答，继续执行...', false, 'ai-system')
+          connectionStatus.value = 'connecting'
+          return
+        case ManusFrameType.STOPPED:
+          addMessage(frame.payload, false, 'ai-system')
+          markIdle()
+          closeSse()
+          return
+        default:
+          break
       }
-    } catch (e) {
-      // 不是JSON格式，继续处理正常消息
-    }
 
-    if (data.startsWith('[SESSION_ID]')) {
-      currentSessionId.value = data.substring('[SESSION_ID]'.length);
-      console.log('会话ID:', currentSessionId.value);
-      return;
-    }
-
-    if (data.startsWith('[THOUGHT]')) {
-      const thought = data.substring('[THOUGHT]'.length);
-      addMessage(thought, false, 'ai-thought');
-      return;
-    }
-
-    if (data.startsWith('[AI_RESPONSE]')) {
-      const response = data.substring('[AI_RESPONSE]'.length);
-      addMessage(response, false, 'ai-answer');
-      return;
-    }
-
-    if (data.startsWith('[WAITING_FOR_USER]')) {
-      const question = data.substring('[WAITING_FOR_USER]'.length);
-      waitingForUser.value = true;
-
-      addMessage(question, false, 'ai-question');
-
-      connectionStatus.value = 'waiting'
-      return;
-    }
-
-    if (data.startsWith('[USER_ANSWER_RECEIVED]')) {
-      waitingForUser.value = false;
-      connectionStatus.value = 'connecting';
-      return;
-    }
-
-    if (data === '[USER_ANSWER_TIMEOUT]') {
-      waitingForUser.value = false;
-      addMessage('用户超时未回答，继续执行...', false, 'ai-system');
-      connectionStatus.value = 'connecting';
-      return;
-    }
-
-    if (data.startsWith('[STOPPED]')) {
-      const message = data.substring('[STOPPED]'.length);
-      addMessage(message, false, 'ai-system');
-      isGenerating.value = false;
-      connectionStatus.value = 'disconnected';
-      eventSource.close();
-      return;
-    }
-
-    if (data && data !== '[DONE]') {
-      messageBuffer.push(data);
-
-      const combinedText = messageBuffer.join('');
-
-      const lastChar = data.charAt(data.length - 1);
-      const hasCompleteSentence = chineseEndPunctuation.includes(lastChar) || data.includes('\n\n');
-      const isLongEnough = combinedText.length > 40;
+      messageBuffer.push(frame.payload)
+      const combinedText = messageBuffer.join('')
+      const lastChar = frame.payload.charAt(frame.payload.length - 1)
+      const hasCompleteSentence = chineseEndPunctuation.includes(lastChar) || frame.payload.includes('\n\n')
+      const isLongEnough = combinedText.length > 40
 
       if (hasCompleteSentence || isLongEnough) {
-        createBubble(combinedText);
+        createBubble(combinedText)
       }
-    }
-
-    if (data === '[DONE]') {
-      if (messageBuffer.length > 0) {
-        const remainingContent = messageBuffer.join('');
-        createBubble(remainingContent, 'ai-final');
-      }
-
-      waitingForUser.value = false;
-      isGenerating.value = false;
-      connectionStatus.value = 'disconnected'
-      eventSource.close()
-    }
-  }
-
-  eventSource.onerror = (error) => {
-    console.error('SSE Error:', error)
-
-    // EventSource.readyState: 0=CONNECTING, 1=OPEN, 2=CLOSED
-    // 如果连接已经关闭（readyState === 2），说明是正常结束，不显示错误
-    if (eventSource.readyState === EventSource.CLOSED) {
-      console.log('SSE connection closed normally')
-      return
-    }
-
-    // readyState === 0 (CONNECTING) 说明服务端已关闭连接，浏览器尝试自动重连
-    // 这是 SSE 正常结束的行为，应视为连接完成而非错误
-    if (eventSource.readyState === EventSource.CONNECTING) {
-      console.log('SSE connection closed by server, auto-reconnecting detected')
-      connectionStatus.value = 'disconnected'
-      waitingForUser.value = false
-      isGenerating.value = false
-      eventSource.close()
-      return
-    }
-
-    // 只有在连接打开状态下出错才显示错误
-    if (eventSource.readyState === EventSource.OPEN) {
+    },
+    onDone: () => {
+      flushRemaining()
+      markIdle()
+      sseConnection = null
+    },
+    onError: (err) => {
+      markIdle()
       connectionStatus.value = 'error'
-      waitingForUser.value = false
-      isGenerating.value = false
-
-      // 显示错误信息
-      addMessage('❌ 与AI连接失败，请稍后重试', false, 'ai-error')
+      addMessage(`❌ ${err?.message || '与AI连接失败，请稍后重试'}`, false, 'ai-error')
+      sseConnection = null
     }
-
-    eventSource.close()
-  }
+  })
 }
 
 const stopChat = async () => {
@@ -247,15 +186,12 @@ const stopChat = async () => {
 
   try {
     await apiStopChat(currentSessionId.value)
-    isGenerating.value = false
-    connectionStatus.value = 'disconnected'
-    if (eventSource) {
-      eventSource.close()
-    }
+    markIdle()
+    closeSse()
     addMessage('已停止AI回复', false, 'ai-system')
   } catch (error) {
     console.error('停止失败:', error)
-    addMessage('停止失败，请重试', false, 'system-error')
+    addMessage('停止失败，请重试', false, 'ai-error')
   }
 }
 
@@ -272,7 +208,7 @@ const submitAnswer = async (answer) => {
     connectionStatus.value = 'connecting'
   } catch (error) {
     console.error('提交回答失败:', error)
-    addMessage('提交回答失败，请重试', false, 'system-error')
+    addMessage('提交回答失败，请重试', false, 'ai-error')
   }
 }
 
@@ -281,14 +217,12 @@ const goBack = () => {
 }
 
 onMounted(() => {
-  chatId.value = generateChatId()
+  chatId.value = generateChatId('manus')
   addMessage('你好，我是AI超级智能体。我可以解答各类问题，提供专业建议，请问有什么可以帮助你的吗？', false)
 })
 
 onBeforeUnmount(() => {
-  if (eventSource) {
-    eventSource.close()
-  }
+  closeSse()
 })
 </script>
 

@@ -98,31 +98,6 @@ const currentYear = computed(() => new Date().getFullYear())
   color: #007bff;
 }
 
-.qrcode {
-  display: flex;
-  align-items: center;
-}
-
-.qrcode-container {
-  text-align: center;
-}
-
-.qrcode-placeholder {
-  width: 90px;
-  height: 90px;
-  background-color: #f5f5f5;
-  margin: 0 auto 10px;
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2rem;
-}
-
-.qrcode-placeholder:after {
-  content: '🤖';
-}
-
 .footer-bottom {
   text-align: center;
   padding-top: 20px;
@@ -156,11 +131,6 @@ const currentYear = computed(() => new Date().getFullYear())
   
   .footer-links a {
     font-size: 0.9rem;
-  }
-  
-  .qrcode-placeholder {
-    width: 80px;
-    height: 80px;
   }
 }
 </style> 

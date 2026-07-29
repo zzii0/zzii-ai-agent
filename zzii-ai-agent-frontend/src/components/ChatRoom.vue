@@ -1,6 +1,6 @@
 <template>
   <div class="chat-container">
-    <div class="chat-messages" ref="messagesContainer">
+    <div class="chat-messages" ref="messagesContainer" @click="onMessagesClick">
       <div v-for="(msg, index) in messages" :key="index" class="message-wrapper">
         <div v-if="!msg.isUser"
              class="message ai-message"
@@ -119,14 +119,9 @@
 import { ref, onMounted, nextTick, watch } from 'vue'
 import AiAvatarFallback from './AiAvatarFallback.vue'
 import { toSafeAiHtml } from '../utils/safeHtml'
+import { downloadProtectedFile } from '../api'
 
-const API_BASE_URL = process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:8123/api'
-
-const safeAiHtml = (content) =>
-  toSafeAiHtml(content, {
-    apiBaseUrl: API_BASE_URL,
-    token: localStorage.getItem('token') || ''
-  })
+const safeAiHtml = (content) => toSafeAiHtml(content)
 
 const props = defineProps({
   messages: {
@@ -183,6 +178,22 @@ const submitAnswer = () => {
 const formatTime = (timestamp) => {
   const date = new Date(timestamp)
   return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+
+const onMessagesClick = async (event) => {
+  const link = event.target.closest('a.file-download-link[data-file-path]')
+  if (!link || !messagesContainer.value?.contains(link)) return
+
+  event.preventDefault()
+  const filePath = link.getAttribute('data-file-path')
+  if (!filePath) return
+
+  try {
+    await downloadProtectedFile(filePath)
+  } catch (error) {
+    console.error('文件下载失败:', error)
+    window.alert(error?.message || '文件下载失败，请稍后重试')
+  }
 }
 
 const scrollToBottom = async () => {
@@ -348,6 +359,7 @@ onMounted(() => {
   transition: all 0.3s;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
   margin: 8px 0;
+  cursor: pointer;
 }
 
 .file-download-link:hover {

@@ -49,9 +49,9 @@ function isSafeRelativePath(relativePath) {
 /**
  * Convert raw AI/user-facing text into safe HTML.
  * Escapes all markup; only injects download anchors we construct ourselves.
+ * Download links carry data-file-path only — no JWT in href (ChatRoom fetches with Bearer).
  */
-export function toSafeAiHtml(rawContent, options = {}) {
-  const { apiBaseUrl = '', token = '' } = options
+export function toSafeAiHtml(rawContent) {
   if (rawContent == null || rawContent === '') return ''
 
   const text = String(rawContent)
@@ -88,15 +88,11 @@ export function toSafeAiHtml(rawContent, options = {}) {
       const fileName = chunk.fullPath.split(/[\\/]/).pop() || 'file'
       const isPdf = fileName.toLowerCase().endsWith('.pdf')
       const icon = isPdf ? '📄' : '📥'
-      let downloadUrl = `${apiBaseUrl}/ai/download?filePath=${encodeURIComponent(relativePath)}`
-      if (token) {
-        downloadUrl += `&token=${encodeURIComponent(token)}`
-      }
-
       const className = isPdf ? 'file-download-link pdf-file' : 'file-download-link'
+
       return (
         `${escapeHtml(chunk.prefix)}` +
-        `<a href="${escapeHtml(downloadUrl)}" target="_blank" rel="noopener noreferrer" class="${className}">` +
+        `<a href="#" role="button" class="${className}" data-file-path="${escapeHtml(relativePath)}">` +
         `${icon} ${escapeHtml(fileName)}` +
         `</a>`
       )
