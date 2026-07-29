@@ -27,8 +27,8 @@ public class UserController {
     @PostMapping("/register")
     public BaseResponse<LoginResponse> register(@RequestBody RegisterRequest request) {
         ThrowUtils.throwIfNull(request, ErrorCode.PARAMS_ERROR, "请求体不能为空");
-        ThrowUtils.throwIfEmpty(request.getUsername(), ErrorCode.PARAMS_ERROR, "用户名不能为空");
-        ThrowUtils.throwIfEmpty(request.getPassword(), ErrorCode.PARAMS_ERROR, "密码不能为空");
+        ThrowUtils.throwIfBlank(request.getUsername(), ErrorCode.PARAMS_ERROR, "用户名不能为空");
+        ThrowUtils.throwIfBlank(request.getPassword(), ErrorCode.PARAMS_ERROR, "密码不能为空");
 
         if (request.getUsername().length() < 3 || request.getUsername().length() > 20) {
             throw new BusinessException(ErrorCode.PARAMS_ERROR, "用户名长度必须在3-20个字符之间");
@@ -45,8 +45,8 @@ public class UserController {
     @PostMapping("/login")
     public BaseResponse<LoginResponse> login(@RequestBody LoginRequest request) {
         ThrowUtils.throwIfNull(request, ErrorCode.PARAMS_ERROR, "请求体不能为空");
-        ThrowUtils.throwIfEmpty(request.getUsername(), ErrorCode.PARAMS_ERROR, "用户名不能为空");
-        ThrowUtils.throwIfEmpty(request.getPassword(), ErrorCode.PARAMS_ERROR, "密码不能为空");
+        ThrowUtils.throwIfBlank(request.getUsername(), ErrorCode.PARAMS_ERROR, "用户名不能为空");
+        ThrowUtils.throwIfBlank(request.getPassword(), ErrorCode.PARAMS_ERROR, "密码不能为空");
 
         LoginResponse response = userService.login(request);
         log.info("用户登录成功: {}", request.getUsername());

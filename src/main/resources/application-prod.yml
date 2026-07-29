@@ -3,22 +3,15 @@ spring:
     name: zzii-ai-agent
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: ${MYSQL_URL:jdbc:mysql://10.19.108.153:3306/zziiaiagent?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true}
-    username: ${MYSQL_USERNAME:zzii}
-    password: ${MYSQL_PASSWORD:}
+    url: ${MYSQL_URL}
+    username: ${MYSQL_USERNAME}
+    password: ${MYSQL_PASSWORD}
   ai:
     dashscope:
-      api-key: ${DASHSCOPE_API_KEY:sk-90209ca1af154386a9bd63f2a97984a0}
+      api-key: ${DASHSCOPE_API_KEY}
       chat:
         options:
           model: qwen-plus
-    # 微信云托管容器中无法运行 stdio MCP 服务，如需使用 MCP 请改为 SSE 模式
-    # mcp:
-    #   client:
-    #     sse:
-    #       connections:
-    #         server1:
-    #           url: ${MCP_SERVER_URL}
 
 server:
   port: ${SERVER_PORT:8123}
@@ -34,7 +27,6 @@ server:
 
 spring.mvc.async.request-timeout: 300000ms
 
-# MyBatis-Plus 配置
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
@@ -46,20 +38,19 @@ mybatis-plus:
       logic-delete-value: 1
       logic-not-delete-value: 0
 
-# JWT配置 - 生产环境使用环境变量
 jwt:
-  secret: ${JWT_SECRET:zziiaiagent-secret-key-for-jwt-token-generation-2025}
+  secret: ${JWT_SECRET}
   expiration: 86400000
 
-# searchApi
 search-api:
-  api-key: ${SEARCH_API_KEY:AZb5zaDiYy6kR2SEe3oYzGLt}
+  api-key: ${SEARCH_API_KEY:}
 
-# 高德地图天气API
 weather:
-  amap-api-key: ${AMAP_API_KEY:f96b872fc01a6376bce00c95d1a454e7}
+  amap-api-key: ${AMAP_API_KEY:}
 
-# 安全相关配置
+cors:
+  allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:https://*.example.com}
+
 security:
   prompt-injection:
     enabled: true
@@ -75,7 +66,6 @@ security:
     enabled: true
     custom-words: [ ]
 
-# 生产环境日志配置 - 容器环境输出到 stdout
 logging:
   level:
     root: INFO
@@ -85,7 +75,6 @@ logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
 
-# Agent 交互会话（单机内存；多实例请配置 sticky session）
 agent:
   session:
     sse-timeout-ms: 300000
@@ -94,7 +83,6 @@ agent:
     cancelled-ttl-ms: 600000
     cleanup-interval-ms: 60000
 
-# RAG：生产若未使用本地知识库可关闭以加速启动
 app:
   rag:
     local-vectorstore:
@@ -102,12 +90,12 @@ app:
     cloud:
       enabled: ${APP_RAG_CLOUD_ENABLED:false}
 
-# Actuator 健康检查（微信云托管健康检查需要）
 management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        # 生产默认仅 health；metrics 需显式打开 MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
+        include: ${MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE:health,info}
   endpoint:
     health:
       show-details: when-authorized

@@ -33,7 +33,7 @@ public class TerminalOperationTool {
             Pattern.compile("^type\\s+(.+)$", Pattern.CASE_INSENSITIVE);
 
     /**
-     * 收紧后的白名单：避免 dir/echo/ipconfig 带任意参数做侦察或注入。
+     * 收紧后的白名单：仅保留本地只读/展示类命令，去掉 whoami/ipconfig/ping 等侦察面。
      */
     private static final List<Pattern> ALLOWED_COMMANDS = List.of(
             Pattern.compile("^dir$", Pattern.CASE_INSENSITIVE),
@@ -41,18 +41,14 @@ public class TerminalOperationTool {
             Pattern.compile("^echo\\s+[\\w\\u4e00-\\u9fff .,:!?\\-]+$", Pattern.CASE_INSENSITIVE),
             Pattern.compile("^date(\\s*/t)?$", Pattern.CASE_INSENSITIVE),
             Pattern.compile("^time(\\s*/t)?$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^whoami$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^hostname$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^ipconfig$", Pattern.CASE_INSENSITIVE),
-            Pattern.compile("^ping\\s+-n\\s+[1-4]\\s+[\\w.\\-]+$", Pattern.CASE_INSENSITIVE),
             TYPE_COMMAND
     );
 
     @Tool(description = """
             在终端执行受控命令（白名单）。
-            仅支持安全只读命令：dir/echo/date/time/whoami/hostname/ipconfig/ping/type。
+            仅支持安全只读命令：dir/echo/date/time/type。
             type 仅允许读取系统文件沙箱内的文件。
-            不支持管道、重定向或任意脚本执行。
+            不支持管道、重定向、网络探测或任意脚本执行。
             """)
     public String executeTerminalCommand(@ToolParam(description = "要执行的白名单命令") String command) {
         if (command == null || command.isBlank()) {

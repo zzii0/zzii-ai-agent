@@ -18,7 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * 限流拦截器
+ * 限流拦截器：按「客户端 + 路由组」隔离计数，避免 love_app 与 manus 互相挤占配额。
  */
 @Slf4j
 @Component
@@ -48,9 +48,10 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        String clientKey = getClientIdentifier(request);
         String uri = request.getRequestURI();
-        int maxRequests = getMaxRequestsForPath(uri);
+        String routeGroup = resolveRouteGroup(uri);
+        String clientKey = getClientIdentifier(request) + "|" + routeGroup;
+        int maxRequests = getMaxRequestsForRouteGroup(routeGroup);
 
         RateLimitInfo info = rateLimitMap.compute(clientKey, (key, existingInfo) -> {
             if (existingInfo == null) {
@@ -90,9 +91,6 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         return true;
     }
 
-    /**
-     * 定期清理过期窗口，避免 ConcurrentHashMap 无限增长。
-     */
     @Scheduled(fixedDelayString = "${security.rate-limit.cleanup-interval-ms:300000}")
     public void cleanupExpiredEntries() {
         long windowSize = securityProperties.getRateLimit().getWindowSizeMs();
@@ -122,7 +120,6 @@ public class RateLimitInterceptor implements HandlerInterceptor {
 
         return switch (strategy.toLowerCase()) {
             case "user" -> userId != null ? "user:" + userId : "ip:" + ip;
-            // combination：已登录按 user+ip，未登录回退 ip
             case "combination" -> userId != null ? "user:" + userId + "|ip:" + ip : "ip:" + ip;
             default -> "ip:" + ip;
         };
@@ -137,20 +134,25 @@ public class RateLimitInterceptor implements HandlerInterceptor {
         return userId.isEmpty() ? null : userId;
     }
 
-    /**
-     * 优先 remoteAddr；仅在明确配置信任代理时才使用 X-Forwarded-For。
-     * 当前默认不信任 XFF，避免客户端伪造 IP 绕过限流。
-     */
     private String extractIp(HttpServletRequest request) {
         return request.getRemoteAddr();
     }
 
-    private int getMaxRequestsForPath(String uri) {
+    private String resolveRouteGroup(String uri) {
         if (uri.contains("/manus/")) {
-            return securityProperties.getRateLimit().getManusMaxRequests();
-        } else if (uri.contains("/love_app/")) {
-            return securityProperties.getRateLimit().getLoveAppMaxRequests();
+            return "manus";
         }
-        return securityProperties.getRateLimit().getLoveAppMaxRequests();
+        if (uri.contains("/love_app/")) {
+            return "love_app";
+        }
+        return "other";
+    }
+
+    private int getMaxRequestsForRouteGroup(String routeGroup) {
+        return switch (routeGroup) {
+            case "manus" -> securityProperties.getRateLimit().getManusMaxRequests();
+            case "love_app" -> securityProperties.getRateLimit().getLoveAppMaxRequests();
+            default -> securityProperties.getRateLimit().getLoveAppMaxRequests();
+        };
     }
 }

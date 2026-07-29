@@ -2,7 +2,7 @@ package com.nylg.zziiaiagent.app;
 
 import com.nylg.zziiaiagent.advisor.ContentFilterAdvisor;
 import com.nylg.zziiaiagent.advisor.MyLoggerAdvisor;
-import com.nylg.zziiaiagent.demo.invoke.rag.MultiQueryExpanderDemo;
+import com.nylg.zziiaiagent.rag.MultiQueryExpanderService;
 import com.nylg.zziiaiagent.rag.QueryRewrite;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
@@ -46,13 +46,13 @@ public class loveApp {
             """;
 
     private final ObjectProvider<QueryRewrite> queryRewriteProvider;
-    private final ObjectProvider<MultiQueryExpanderDemo> multiQueryExpanderProvider;
+    private final ObjectProvider<MultiQueryExpanderService> multiQueryExpanderProvider;
     private final ObjectProvider<VectorStore> loveAppVectorStoreProvider;
 
     public loveApp(ChatClient sharedChatClient,
                    ContentFilterAdvisor contentFilterAdvisor,
                    ObjectProvider<QueryRewrite> queryRewriteProvider,
-                   ObjectProvider<MultiQueryExpanderDemo> multiQueryExpanderProvider,
+                   ObjectProvider<MultiQueryExpanderService> multiQueryExpanderProvider,
                    ObjectProvider<VectorStore> loveAppVectorStoreProvider) {
         this.queryRewriteProvider = queryRewriteProvider;
         this.multiQueryExpanderProvider = multiQueryExpanderProvider;
@@ -113,7 +113,7 @@ public class loveApp {
      */
     public String doChatWithRAG(String message, String chatId) {
         QueryRewrite queryRewrite = queryRewriteProvider.getIfAvailable();
-        MultiQueryExpanderDemo multiQueryExpander = multiQueryExpanderProvider.getIfAvailable();
+        MultiQueryExpanderService multiQueryExpander = multiQueryExpanderProvider.getIfAvailable();
         VectorStore loveAppVectorstore = loveAppVectorStoreProvider.getIfAvailable();
         if (queryRewrite == null || multiQueryExpander == null || loveAppVectorstore == null) {
             throw new IllegalStateException("本地 RAG 未启用，请设置 app.rag.local-vectorstore.enabled=true");

@@ -23,12 +23,19 @@ class TerminalOperationToolTest {
     }
 
     @Test
+    void rejectsReconCommands() {
+        assertTrue(tool.executeTerminalCommand("whoami").contains("不被允许"));
+        assertTrue(tool.executeTerminalCommand("hostname").contains("不被允许"));
+        assertTrue(tool.executeTerminalCommand("ipconfig").contains("不被允许"));
+        assertTrue(tool.executeTerminalCommand("ping -n 1 8.8.8.8").contains("不被允许"));
+    }
+
+    @Test
     void allowsSafeCommands() {
-        // whoami / hostname 在 Windows 上通常可执行
-        String whoami = tool.executeTerminalCommand("whoami");
-        assertFalse(whoami.contains("不被允许"), whoami);
         String echo = tool.executeTerminalCommand("echo hello");
         assertFalse(echo.contains("不被允许"), echo);
         assertTrue(echo.toLowerCase().contains("hello") || echo.contains("hello"));
+        String date = tool.executeTerminalCommand("date /t");
+        assertFalse(date.contains("不被允许"), date);
     }
 }

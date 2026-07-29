@@ -3,8 +3,10 @@ package com.nylg.zziiaiagent.agent;
 import com.nylg.zziiaiagent.agent.session.AgentSessionManager;
 import com.nylg.zziiaiagent.agent.session.UserAnswer;
 import com.nylg.zziiaiagent.config.AgentSessionProperties;
+import com.nylg.zziiaiagent.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -94,9 +96,39 @@ class AgentSessionManagerTest {
         sessionManager.markCancelled(sessionId);
         assertTrue(sessionManager.isCancelled(sessionId));
 
-        sessionManager.registerEmitter(sessionId, new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(1000L));
+        sessionManager.registerEmitter(sessionId, new SseEmitter(1000L), 1L);
         assertFalse(sessionManager.isCancelled(sessionId));
         assertEquals(1, sessionManager.getActiveEmitterCount());
         sessionManager.unregisterEmitter(sessionId);
+    }
+
+    @Test
+    void assertSessionOwner_rejectsOtherUser() {
+        String sessionId = "test-owner-" + System.nanoTime();
+        sessionManager.registerEmitter(sessionId, new SseEmitter(1000L), 10L);
+        assertThrows(BusinessException.class, () -> sessionManager.assertSessionOwner(sessionId, 99L));
+        sessionManager.assertSessionOwner(sessionId, 10L);
+        sessionManager.unregisterEmitter(sessionId);
+    }
+
+    @Test
+    void ensureCanOwn_blocksActiveForeignSession() {
+        String sessionId = "test-ensure-" + System.nanoTime();
+        sessionManager.registerEmitter(sessionId, new SseEmitter(1000L), 10L);
+        assertThrows(BusinessException.class, () -> sessionManager.ensureCanOwn(sessionId, 20L));
+        sessionManager.ensureCanOwn(sessionId, 10L);
+        sessionManager.unregisterEmitter(sessionId);
+    }
+
+    @Test
+    void registerEmitter_replacesPreviousEmitter() {
+        String sessionId = "test-replace-" + System.nanoTime();
+        SseEmitter first = new SseEmitter(1000L);
+        SseEmitter second = new SseEmitter(1000L);
+        sessionManager.registerEmitter(sessionId, first, 1L);
+        sessionManager.registerEmitter(sessionId, second, 1L);
+        assertEquals(1, sessionManager.getActiveEmitterCount());
+        sessionManager.unregisterEmitter(sessionId);
+        assertEquals(0, sessionManager.getActiveEmitterCount());
     }
 }

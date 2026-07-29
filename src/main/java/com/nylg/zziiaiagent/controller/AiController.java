@@ -13,18 +13,17 @@ import com.nylg.zziiaiagent.exception.ThrowUtils;
 import com.nylg.zziiaiagent.security.SecurityInputValidator;
 import com.nylg.zziiaiagent.util.SafePathUtil;
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import reactor.core.publisher.Flux;
 
-import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -33,7 +32,7 @@ import java.nio.file.Path;
 @RestController
 @RequestMapping("/ai")
 @Slf4j
-public class AIcontroller {
+public class AiController {
 
     @Resource
     private loveApp loveApp;
@@ -70,56 +69,14 @@ public class AIcontroller {
         }
     }
 
-    /**
-     * @deprecated 演示用 ServerSentEvent 封装，前端未使用；请用 /love_app/chat/sse
-     */
-    @Deprecated
-    @GetMapping(value = "/love_app/chat/server_sent_event")
-    public Flux<ServerSentEvent<String>> doChatWithLoveAppServerSentEvent(String message, String chatId) {
-        try {
-            securityInputValidator.requireChatParams(message, chatId);
-            return loveApp.doChatByStream(message, chatId)
-                    .map(chunk -> ServerSentEvent.<String>builder().data(chunk).build());
-        } catch (BusinessException e) {
-            return sseErrorSupport.sseEventError(e);
-        } catch (Exception e) {
-            log.error("ServerSentEvent聊天接口异常", e);
-            return sseErrorSupport.sseEventError(ErrorCode.SYSTEM_ERROR, "系统内部异常");
-        }
-    }
-
-    /**
-     * @deprecated 演示用 SseEmitter，前端未使用；请用 /love_app/chat/sse
-     */
-    @Deprecated
-    @GetMapping(value = "/love_app/chat/sse_emitter")
-    public SseEmitter doChatWithLoveAppServerSseEmitter(String message, String chatId) {
-        try {
-            securityInputValidator.requireChatParams(message, chatId);
-            SseEmitter sseEmitter = new SseEmitter(180000L);
-            loveApp.doChatByStream(message, chatId)
-                    .subscribe(chunk -> {
-                        try {
-                            sseEmitter.send(chunk);
-                        } catch (IOException e) {
-                            sseEmitter.completeWithError(e);
-                        }
-                    }, sseEmitter::completeWithError, sseEmitter::complete);
-            return sseEmitter;
-        } catch (BusinessException e) {
-            return sseErrorSupport.emitterError(e);
-        } catch (Exception e) {
-            log.error("SseEmitter聊天接口异常", e);
-            return sseErrorSupport.emitterError(ErrorCode.SYSTEM_ERROR, "系统内部异常");
-        }
-    }
-
     @GetMapping(value = "/manus/chat")
-    public SseEmitter doChatWithManus(String message, String chatId) {
+    public SseEmitter doChatWithManus(String message, String chatId, HttpServletRequest request) {
         try {
             securityInputValidator.requireChatParams(message, chatId);
-            zziiManus zziiManus = applicationContext.getBean(zziiManus.class);
-            return zziiManus.runStreamWithSession(message, chatId);
+            Long userId = requireUserId(request);
+            sessionManager.ensureCanOwn(chatId, userId);
+            zziiManus agent = applicationContext.getBean(zziiManus.class);
+            return agent.runStreamWithSession(message, chatId, userId);
         } catch (BusinessException e) {
             return sseErrorSupport.emitterError(e);
         } catch (Exception e) {
@@ -129,8 +86,10 @@ public class AIcontroller {
     }
 
     @PostMapping("/manus/stop")
-    public BaseResponse<String> stopChatWithManus(String sessionId) {
+    public BaseResponse<String> stopChatWithManus(String sessionId, HttpServletRequest request) {
         ThrowUtils.throwIfBlank(sessionId, ErrorCode.PARAMS_ERROR, "会话ID不能为空");
+        Long userId = requireUserId(request);
+        sessionManager.assertSessionOwner(sessionId, userId);
 
         boolean success = sessionManager.stopChat(sessionId);
         if (success) {
@@ -145,14 +104,18 @@ public class AIcontroller {
     @PostMapping(value = "/manus/answer")
     public BaseResponse<String> submitUserAnswerPost(
             @RequestParam String sessionId,
-            @RequestParam String answer) {
-        return acceptUserAnswer(sessionId, answer);
+            @RequestParam String answer,
+            HttpServletRequest request) {
+        return acceptUserAnswer(sessionId, answer, request);
     }
 
-    private BaseResponse<String> acceptUserAnswer(String sessionId, String answer) {
+    private BaseResponse<String> acceptUserAnswer(String sessionId, String answer, HttpServletRequest request) {
         ThrowUtils.throwIfBlank(sessionId, ErrorCode.PARAMS_ERROR, "会话ID不能为空");
         ThrowUtils.throwIfBlank(answer, ErrorCode.PARAMS_ERROR, "回答内容不能为空");
         securityInputValidator.requireSafePrompt(answer);
+
+        Long userId = requireUserId(request);
+        sessionManager.assertSessionOwner(sessionId, userId);
 
         UserAnswer pendingAnswer = sessionManager.getPendingAnswer(sessionId);
         ThrowUtils.throwIfNull(pendingAnswer, ErrorCode.SESSION_EXPIRED_ERROR,
@@ -188,5 +151,13 @@ public class AIcontroller {
         } catch (Exception e) {
             throw new BusinessException(ErrorCode.FILE_DOWNLOAD_ERROR, "文件下载失败: " + e.getMessage());
         }
+    }
+
+    private Long requireUserId(HttpServletRequest request) {
+        Object userIdObj = request.getAttribute("userId");
+        if (!(userIdObj instanceof Long userId)) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        return userId;
     }
 }

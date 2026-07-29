@@ -66,6 +66,10 @@ public class WebScrapingTool {
     private String fetchTextWithSafeRedirects(String startUrl) throws IOException {
         String currentUrl = startUrl;
         for (int hop = 0; hop <= UrlSafetyUtil.maxRedirects(); hop++) {
+            String freshCheck = UrlSafetyUtil.revalidateJustBeforeConnect(currentUrl);
+            if (freshCheck != null) {
+                throw new IOException(freshCheck);
+            }
             Connection.Response response = Jsoup.connect(currentUrl)
                     .timeout(TIMEOUT_MS)
                     .userAgent(USER_AGENT)

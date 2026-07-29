@@ -109,6 +109,14 @@ public final class UrlSafetyUtil {
         return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
     }
 
+    /**
+     * 发起外连前再次校验（缩短 DNS 重绑定窗口）。
+     * 完整固定 IP 连接需自定义 HTTP 客户端，此处做二次解析检查。
+     */
+    public static String revalidateJustBeforeConnect(String url) {
+        return validatePublicHttpUrl(url);
+    }
+
     private static boolean isPrivateOrLocal(InetAddress address) {
         if (address.isAnyLocalAddress()
                 || address.isLoopbackAddress()

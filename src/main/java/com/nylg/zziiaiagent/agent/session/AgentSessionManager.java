@@ -2,6 +2,8 @@ package com.nylg.zziiaiagent.agent.session;
 
 import com.nylg.zziiaiagent.agent.model.SseEventType;
 import com.nylg.zziiaiagent.config.AgentSessionProperties;
+import com.nylg.zziiaiagent.exception.BusinessException;
+import com.nylg.zziiaiagent.exception.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -13,10 +15,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Agent 交互会话管理：SSE 连接、用户回答等待、停止/取消信号。
+ * Agent 交互会话管理：SSE 连接、用户回答等待、停止/取消信号、会话归属。
  * <p>
- * 当前为单机内存实现。多实例部署时请使用 sticky session，
- * 确保 /manus/chat、/manus/stop、/manus/answer 命中同一 JVM。
+ * 当前为单机内存实现。多实例部署时请使用 sticky session。
  */
 @Component
 @Slf4j
@@ -29,6 +30,8 @@ public class AgentSessionManager {
     private final Map<String, SseEmitter> activeEmitters = new ConcurrentHashMap<>();
     /** sessionId -> 取消时间戳 */
     private final Map<String, Long> cancelledAt = new ConcurrentHashMap<>();
+    /** sessionId -> 归属用户 */
+    private final Map<String, Long> sessionOwners = new ConcurrentHashMap<>();
 
     public long getSseTimeoutMs() {
         return properties.getSseTimeoutMs();
@@ -52,6 +55,37 @@ public class AgentSessionManager {
 
     public int getCancelledSessionCount() {
         return cancelledAt.size();
+    }
+
+    /**
+     * 开流前校验：活跃会话不可被其他用户抢占。
+     */
+    public void ensureCanOwn(String sessionId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        Long existingOwner = sessionOwners.get(sessionId);
+        if (existingOwner != null
+                && !existingOwner.equals(userId)
+                && activeEmitters.containsKey(sessionId)) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "会话进行中且不属于当前用户");
+        }
+    }
+
+    /**
+     * 校验 stop/answer 操作者必须是会话所有者。
+     */
+    public void assertSessionOwner(String sessionId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(ErrorCode.NOT_LOGIN_ERROR);
+        }
+        Long owner = sessionOwners.get(sessionId);
+        if (owner == null) {
+            throw new BusinessException(ErrorCode.SESSION_EXPIRED_ERROR, "会话不存在或已结束");
+        }
+        if (!owner.equals(userId)) {
+            throw new BusinessException(ErrorCode.NO_AUTH_ERROR, "无权操作该会话");
+        }
     }
 
     public UserAnswer createPendingQuestion(String sessionId) {
@@ -90,16 +124,32 @@ public class AgentSessionManager {
         return isCancelled(sessionId) || !activeEmitters.containsKey(sessionId);
     }
 
-    public void registerEmitter(String sessionId, SseEmitter emitter) {
+    public void registerEmitter(String sessionId, SseEmitter emitter, Long userId) {
         clearCancelledFlag(sessionId);
-        activeEmitters.put(sessionId, emitter);
-        log.info("注册SSE会话: {}", sessionId);
+        if (userId != null) {
+            sessionOwners.put(sessionId, userId);
+        }
+
+        SseEmitter previous = activeEmitters.put(sessionId, emitter);
+        if (previous != null && previous != emitter) {
+            log.info("替换已有SSE会话，关闭旧连接: {}", sessionId);
+            try {
+                previous.complete();
+            } catch (Exception e) {
+                log.debug("关闭旧SSE失败: {}", e.getMessage());
+            }
+        }
+        log.info("注册SSE会话: {}, userId={}", sessionId, userId);
     }
 
     public void unregisterEmitter(String sessionId) {
         SseEmitter removed = activeEmitters.remove(sessionId);
         if (removed != null) {
             log.info("注销SSE会话: {}", sessionId);
+        }
+        // 归属随会话结束释放，避免长期占用 chatId
+        if (!pendingAnswers.containsKey(sessionId)) {
+            sessionOwners.remove(sessionId);
         }
     }
 
@@ -115,6 +165,8 @@ public class AgentSessionManager {
         }
 
         SseEmitter emitter = activeEmitters.remove(sessionId);
+        sessionOwners.remove(sessionId);
+
         if (emitter != null) {
             try {
                 emitter.send(SseEventType.STOPPED.stoppedMessage());
@@ -140,9 +192,6 @@ public class AgentSessionManager {
         return false;
     }
 
-    /**
-     * 会话超时或错误时标记取消并清理 pending。
-     */
     public void markCancelled(String sessionId) {
         markCancelledOnly(sessionId);
         removePendingAnswer(sessionId);
@@ -156,9 +205,6 @@ public class AgentSessionManager {
         cancelledAt.put(sessionId, System.currentTimeMillis());
     }
 
-    /**
-     * 定期清理过期的取消标记，避免内存无限增长。
-     */
     @Scheduled(fixedDelayString = "${agent.session.cleanup-interval-ms:60000}")
     public void cleanupExpiredCancelled() {
         long ttl = properties.getCancelledTtlMs();
@@ -169,6 +215,7 @@ public class AgentSessionManager {
             Map.Entry<String, Long> entry = iterator.next();
             if (now - entry.getValue() > ttl) {
                 iterator.remove();
+                sessionOwners.remove(entry.getKey());
                 removed++;
             }
         }

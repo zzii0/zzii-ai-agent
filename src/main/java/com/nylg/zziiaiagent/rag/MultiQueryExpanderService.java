@@ -1,4 +1,4 @@
-package com.nylg.zziiaiagent.demo.invoke.rag;
+package com.nylg.zziiaiagent.rag;
 
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
@@ -10,15 +10,15 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * 查询扩展器（RAG 预处理）
+ * RAG 查询扩展器：将用户问题扩展为多个相关查询。
  */
 @Component
 @ConditionalOnProperty(name = "app.rag.local-vectorstore.enabled", havingValue = "true", matchIfMissing = true)
-public class MultiQueryExpanderDemo {
+public class MultiQueryExpanderService {
 
     private final ChatClient.Builder chatClientBuilder;
 
-    public MultiQueryExpanderDemo(ChatModel dashscopeChatModel) {
+    public MultiQueryExpanderService(ChatModel dashscopeChatModel) {
         this.chatClientBuilder = ChatClient.builder(dashscopeChatModel);
     }
 
@@ -27,7 +27,6 @@ public class MultiQueryExpanderDemo {
                 .chatClientBuilder(chatClientBuilder)
                 .numberOfQueries(3)
                 .build();
-        List<Query> queries = queryExpander.expand(new Query(query));
-        return queries;
+        return queryExpander.expand(new Query(query));
     }
 }

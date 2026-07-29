@@ -1,6 +1,5 @@
 package com.nylg.zziiaiagent.agent.stream;
 
-import com.nylg.zziiaiagent.agent.InteractiveAgent;
 import com.nylg.zziiaiagent.agent.model.AgentState;
 import com.nylg.zziiaiagent.agent.model.SseEventType;
 import com.nylg.zziiaiagent.agent.model.StepResult;
@@ -40,34 +39,25 @@ public class ManusStreamExecutor {
         } catch (Exception e) {
             agent.setState(AgentState.ERROR);
             log.error("执行代理错误", e);
-            try {
-                sseEmitter.send("执行代理错误：" + e.getMessage());
-                sseEmitter.complete();
-            } catch (Exception ex) {
-                sseEmitter.completeWithError(ex);
-            }
+            sseHelper.sendRaw(sseEmitter, "执行代理错误：" + e.getMessage());
+            sseHelper.completeSafely(sseEmitter);
         } finally {
             agent.cleanupSessionResources(sessionId);
         }
     }
 
     private boolean validatePreconditions(zziiManus agent, String userPrompt, SseEmitter sseEmitter) {
-        try {
-            if (agent.getState() != AgentState.IDLE) {
-                sseEmitter.send("错误：无法根据当前状态运行代理：" + agent.getState());
-                sseEmitter.complete();
-                return false;
-            }
-            if (userPrompt == null || userPrompt.trim().isEmpty()) {
-                sseEmitter.send("错误：无法使用空的提示词运行代理");
-                sseEmitter.complete();
-                return false;
-            }
-            return true;
-        } catch (Exception e) {
-            sseEmitter.completeWithError(e);
+        if (agent.getState() != AgentState.IDLE) {
+            sseHelper.sendRaw(sseEmitter, "错误：无法根据当前状态运行代理：" + agent.getState());
+            sseHelper.completeSafely(sseEmitter);
             return false;
         }
+        if (userPrompt == null || userPrompt.trim().isEmpty()) {
+            sseHelper.sendRaw(sseEmitter, "错误：无法使用空的提示词运行代理");
+            sseHelper.completeSafely(sseEmitter);
+            return false;
+        }
+        return true;
     }
 
     private void runMainLoop(zziiManus agent, String sessionId, SseEmitter sseEmitter) {
@@ -127,6 +117,18 @@ public class ManusStreamExecutor {
                 sseHelper.completeSafely(sseEmitter);
             }
             agent.setState(AgentState.FINISHED);
+            return LoopAction.DONE;
+        }
+
+        if (stepResult.isTerminated()) {
+            log.info("任务已终止工具结束");
+            agent.setState(AgentState.FINISHED);
+            if (!sseHelper.sendStep(sseEmitter, stepNumber, stepResult.getDisplayMessage())) {
+                return LoopAction.STOP;
+            }
+            if (sseHelper.sendEvent(sseEmitter, SseEventType.DONE)) {
+                sseHelper.completeSafely(sseEmitter);
+            }
             return LoopAction.DONE;
         }
 

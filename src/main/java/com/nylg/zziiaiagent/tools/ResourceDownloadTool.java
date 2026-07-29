@@ -113,6 +113,10 @@ public class ResourceDownloadTool {
             FileUtil.mkdir(fileDir);
 
             for (int hop = 0; hop <= UrlSafetyUtil.maxRedirects(); hop++) {
+                String freshCheck = UrlSafetyUtil.revalidateJustBeforeConnect(currentUrl);
+                if (freshCheck != null) {
+                    throw new RuntimeException(freshCheck);
+                }
                 response = HttpUtil.createGet(currentUrl)
                         .timeout(TIMEOUT_MS)
                         .setFollowRedirects(false)

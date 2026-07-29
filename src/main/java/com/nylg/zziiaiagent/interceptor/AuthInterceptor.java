@@ -12,6 +12,12 @@ import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
+/**
+ * 认证拦截器。
+ * <p>
+ * 优先读取 Authorization 头；仅对无法自定义请求头的场景（EventSource SSE、文件下载链接）
+ * 允许 query 参数 token，缩小泄露面。
+ */
 @Component
 @Slf4j
 public class AuthInterceptor implements HandlerInterceptor {
@@ -28,21 +34,17 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        String token = request.getHeader("Authorization");
-        if (token == null || token.isEmpty()) {
+        String token = extractBearerToken(request.getHeader("Authorization"));
+        if (token == null && isQueryTokenAllowed(request)) {
             token = request.getParameter("token");
         }
 
-        if (token == null || token.isEmpty()) {
+        if (token == null || token.isBlank()) {
             log.warn("未登录访问: {} {}", request.getMethod(), request.getRequestURI());
             httpResponseWriter.writeError(response,
                     ErrorHttpStatusMapper.toHttpStatus(ErrorCode.NOT_LOGIN_ERROR),
                     ErrorCode.NOT_LOGIN_ERROR, "未登录，请先登录");
             return false;
-        }
-
-        if (token.startsWith("Bearer ")) {
-            token = token.substring(7);
         }
 
         if (!jwtUtil.validateToken(token)) {
@@ -58,5 +60,28 @@ public class AuthInterceptor implements HandlerInterceptor {
         request.setAttribute("userId", userId);
         request.setAttribute("username", username);
         return true;
+    }
+
+    private String extractBearerToken(String authorization) {
+        if (authorization == null || authorization.isBlank()) {
+            return null;
+        }
+        if (authorization.startsWith("Bearer ")) {
+            return authorization.substring(7).trim();
+        }
+        return authorization.trim();
+    }
+
+    /**
+     * EventSource / 浏览器下载无法设置 Authorization 头，仅这些路径允许 ?token=。
+     */
+    private boolean isQueryTokenAllowed(HttpServletRequest request) {
+        if (!HttpMethod.GET.name().equalsIgnoreCase(request.getMethod())) {
+            return false;
+        }
+        String uri = request.getRequestURI();
+        return uri.contains("/ai/manus/chat")
+                || uri.contains("/ai/love_app/chat/sse")
+                || uri.contains("/ai/download");
     }
 }

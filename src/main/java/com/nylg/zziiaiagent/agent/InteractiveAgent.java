@@ -34,13 +34,13 @@ public abstract class InteractiveAgent extends ToolCallAgent {
     }
 
     /**
-     * 以流式方式执行智能体任务，并绑定到指定会话。
+     * 以流式方式执行智能体任务，并绑定到指定会话与用户。
      */
-    public SseEmitter runStreamWithSession(String userPrompt, String sessionId) {
+    public SseEmitter runStreamWithSession(String userPrompt, String sessionId, Long userId) {
         resourcesCleaned.set(false);
         SseEmitter sseEmitter = new SseEmitter(sessionManager.getSseTimeoutMs());
 
-        sessionManager.registerEmitter(sessionId, sseEmitter);
+        sessionManager.registerEmitter(sessionId, sseEmitter, userId);
         setupEmitterCallbacks(sseEmitter, sessionId);
 
         CompletableFuture.runAsync(
