@@ -12,6 +12,13 @@ import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
 /**
  * Agent资源配置类，用于定义和初始化AI Agent运行所需的核心组件。
  * 包括日志记录增强器、循环检测增强器、共享ChatClient实例以及工具回调数组。
@@ -20,6 +27,31 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @Slf4j
 public class AgentResourceConfig {
+
+    /**
+     * Agent 异步任务线程池。
+     * 避免 LLM 调用与 waitForAnswer 长时间阻塞占用 ForkJoinPool.commonPool。
+     */
+    @Bean(name = "agentTaskExecutor", destroyMethod = "shutdown")
+    public ExecutorService agentTaskExecutor() {
+        AtomicInteger threadNumber = new AtomicInteger(1);
+        ThreadFactory threadFactory = runnable -> {
+            Thread thread = new Thread(runnable, "agent-task-" + threadNumber.getAndIncrement());
+            thread.setDaemon(false);
+            return thread;
+        };
+        ThreadPoolExecutor executor = new ThreadPoolExecutor(
+                4,
+                16,
+                60L,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(100),
+                threadFactory,
+                new ThreadPoolExecutor.CallerRunsPolicy()
+        );
+        log.info("初始化 agentTaskExecutor（core=4, max=16, queue=100）");
+        return executor;
+    }
 
     /**
      * 创建日志记录增强器（Advisor）的Bean实例。

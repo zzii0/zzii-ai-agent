@@ -200,43 +200,40 @@ public class AIcontroller {
      */
     @GetMapping(value = "/manus/chat")
     public SseEmitter doChatWithManus(String message, String chatId) {
-        SseEmitter sseEmitter = new SseEmitter(180000L);
-
         try {
             ThrowUtils.throwIfEmpty(message, ErrorCode.PARAMS_ERROR, "消息内容不能为空");
             ThrowUtils.throwIfEmpty(chatId, ErrorCode.PARAMS_ERROR, "聊天ID不能为空");
 
             if (!promptInjectionFilter.isSafe(message)) {
-                String errorJson = "{\"code\":" + ErrorCode.PROMPT_INJECTION_DETECTED.getCode() +
-                        ",\"message\":\"" + ErrorCode.PROMPT_INJECTION_DETECTED.getMessage() + "\"}";
-                sseEmitter.send(errorJson);
-                sseEmitter.complete();
-                return sseEmitter;
+                return sendErrorSse(
+                        ErrorCode.PROMPT_INJECTION_DETECTED.getCode(),
+                        ErrorCode.PROMPT_INJECTION_DETECTED.getMessage()
+                );
             }
 
             zziiManus zziiManus = applicationContext.getBean(zziiManus.class);
             return zziiManus.runStreamWithSession(message, chatId);
         } catch (BusinessException e) {
-            try {
-                String errorJson = "{\"code\":" + e.getCode() + ",\"message\":\"" + e.getMessage() + "\"}";
-                sseEmitter.send(errorJson);
-                sseEmitter.complete();
-            } catch (IOException ioException) {
-                sseEmitter.completeWithError(ioException);
-            }
-            return sseEmitter;
+            return sendErrorSse(e.getCode(), e.getMessage());
         } catch (Exception e) {
             log.error("获取zziiManus实例失败", e);
-            try {
-                String errorJson = "{\"code\":" + ErrorCode.SYSTEM_ERROR.getCode() +
-                        ",\"message\":\"智能体初始化失败\"}";
-                sseEmitter.send(errorJson);
-                sseEmitter.complete();
-            } catch (IOException ioException) {
-                sseEmitter.completeWithError(ioException);
-            }
-            return sseEmitter;
+            return sendErrorSse(ErrorCode.SYSTEM_ERROR.getCode(), "智能体初始化失败");
         }
+    }
+
+    /**
+     * 仅在错误路径创建短生命周期 SseEmitter，避免成功路径创建后丢弃造成泄漏。
+     */
+    private SseEmitter sendErrorSse(int code, String message) {
+        SseEmitter sseEmitter = new SseEmitter(30_000L);
+        try {
+            String errorJson = "{\"code\":" + code + ",\"message\":\"" + message + "\"}";
+            sseEmitter.send(errorJson);
+            sseEmitter.complete();
+        } catch (IOException ioException) {
+            sseEmitter.completeWithError(ioException);
+        }
+        return sseEmitter;
     }
 
 
@@ -273,7 +270,11 @@ public class AIcontroller {
         ThrowUtils.throwIfNull(pendingAnswer, ErrorCode.SESSION_EXPIRED_ERROR,
                 "该会话没有待回答的问题或会话已过期");
 
-        InteractiveAgent.submitAnswer(sessionId, answer);
+        boolean accepted = InteractiveAgent.submitAnswer(sessionId, answer);
+        if (!accepted) {
+            throw new BusinessException(ErrorCode.SESSION_EXPIRED_ERROR,
+                    "该会话没有待回答的问题或会话已过期");
+        }
         return ResultUtils.success("回答已接收");
     }
 
