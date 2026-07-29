@@ -4,6 +4,8 @@ import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
 import com.nylg.zziiaiagent.agent.model.AgentState;
+import com.nylg.zziiaiagent.agent.model.StepResult;
+import com.nylg.zziiaiagent.agent.util.AskUserParser;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.extern.slf4j.Slf4j;
@@ -156,6 +158,28 @@ public class ToolCallAgent extends ReActAgent {
         return results;
     }
 
-
+    @Override
+    public StepResult executeStep() {
+        try {
+            boolean needAct = think();
+            String thought = getThoughtContent();
+            if (!needAct) {
+                String question = AskUserParser.extractQuestion(thought);
+                if (question != null) {
+                    return StepResult.awaitingUser(thought, question);
+                }
+                return StepResult.finalAnswer(thought);
+            }
+            log.info("开始执行行动");
+            String actResult = act();
+            if (getState() == AgentState.FINISHED) {
+                return StepResult.terminated(actResult);
+            }
+            return StepResult.toolExecuted(actResult);
+        } catch (Exception e) {
+            log.error("步骤执行失败", e);
+            return StepResult.failed("步骤执行失败：" + e.getMessage());
+        }
+    }
 }
 

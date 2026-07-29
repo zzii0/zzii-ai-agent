@@ -1,6 +1,7 @@
 package com.nylg.zziiaiagent.controller;
 
-import com.nylg.zziiaiagent.agent.InteractiveAgent;
+import com.nylg.zziiaiagent.agent.session.AgentSessionManager;
+import com.nylg.zziiaiagent.agent.session.UserAnswer;
 import com.nylg.zziiaiagent.agent.zziiManus;
 import com.nylg.zziiaiagent.common.BaseResponse;
 import com.nylg.zziiaiagent.common.ResultUtils;
@@ -42,6 +43,9 @@ public class AIcontroller {
     // 提示注入过滤器
     @Resource
     private PromptInjectionFilter promptInjectionFilter;
+
+    @Resource
+    private AgentSessionManager sessionManager;
 
     /**
      * 同步调用恋爱助手进行聊天
@@ -225,7 +229,7 @@ public class AIcontroller {
      * 仅在错误路径创建短生命周期 SseEmitter，避免成功路径创建后丢弃造成泄漏。
      */
     private SseEmitter sendErrorSse(int code, String message) {
-        SseEmitter sseEmitter = new SseEmitter(30_000L);
+        SseEmitter sseEmitter = new SseEmitter(sessionManager.getErrorSseTimeoutMs());
         try {
             String errorJson = "{\"code\":" + code + ",\"message\":\"" + message + "\"}";
             sseEmitter.send(errorJson);
@@ -246,7 +250,7 @@ public class AIcontroller {
     public BaseResponse<String> stopChatWithManus(String sessionId) {
         ThrowUtils.throwIfEmpty(sessionId, ErrorCode.PARAMS_ERROR, "会话ID不能为空");
 
-        boolean success = InteractiveAgent.stopChat(sessionId);
+        boolean success = sessionManager.stopChat(sessionId);
         if (success) {
             return ResultUtils.success("已停止AI回复");
         } else {
@@ -266,11 +270,11 @@ public class AIcontroller {
         ThrowUtils.throwIfEmpty(sessionId, ErrorCode.PARAMS_ERROR, "会话ID不能为空");
         ThrowUtils.throwIfEmpty(answer, ErrorCode.PARAMS_ERROR, "回答内容不能为空");
 
-        InteractiveAgent.UserAnswer pendingAnswer = InteractiveAgent.getPendingAnswer(sessionId);
+        UserAnswer pendingAnswer = sessionManager.getPendingAnswer(sessionId);
         ThrowUtils.throwIfNull(pendingAnswer, ErrorCode.SESSION_EXPIRED_ERROR,
                 "该会话没有待回答的问题或会话已过期");
 
-        boolean accepted = InteractiveAgent.submitAnswer(sessionId, answer);
+        boolean accepted = sessionManager.submitAnswer(sessionId, answer);
         if (!accepted) {
             throw new BusinessException(ErrorCode.SESSION_EXPIRED_ERROR,
                     "该会话没有待回答的问题或会话已过期");

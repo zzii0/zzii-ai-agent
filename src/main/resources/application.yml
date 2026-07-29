@@ -99,6 +99,13 @@ security:
     enabled: true        # 是否启用违禁词过滤
     custom-words: [ ]     # 自定义违禁词列表，可根据需要扩展
 
+# Agent 交互会话配置
+agent:
+  session:
+    sse-timeout-ms: 300000
+    user-answer-timeout-ms: 300000
+    error-sse-timeout-ms: 30000
+
 # 修改日志级别，查看 Spring AI 更多调用细节
 logging:
   level:
