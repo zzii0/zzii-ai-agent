@@ -10,6 +10,7 @@ import com.nylg.zziiaiagent.exception.ErrorCode;
 import com.nylg.zziiaiagent.exception.ThrowUtils;
 import com.nylg.zziiaiagent.service.UserService;
 import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/user")
+@Slf4j
 public class UserController {
 
     @Resource
@@ -24,6 +26,7 @@ public class UserController {
 
     @PostMapping("/register")
     public BaseResponse<LoginResponse> register(@RequestBody RegisterRequest request) {
+        ThrowUtils.throwIfNull(request, ErrorCode.PARAMS_ERROR, "请求体不能为空");
         ThrowUtils.throwIfEmpty(request.getUsername(), ErrorCode.PARAMS_ERROR, "用户名不能为空");
         ThrowUtils.throwIfEmpty(request.getPassword(), ErrorCode.PARAMS_ERROR, "密码不能为空");
 
@@ -35,15 +38,18 @@ public class UserController {
         }
 
         LoginResponse response = userService.register(request);
+        log.info("用户注册成功: {}", request.getUsername());
         return ResultUtils.success(response);
     }
 
     @PostMapping("/login")
     public BaseResponse<LoginResponse> login(@RequestBody LoginRequest request) {
+        ThrowUtils.throwIfNull(request, ErrorCode.PARAMS_ERROR, "请求体不能为空");
         ThrowUtils.throwIfEmpty(request.getUsername(), ErrorCode.PARAMS_ERROR, "用户名不能为空");
         ThrowUtils.throwIfEmpty(request.getPassword(), ErrorCode.PARAMS_ERROR, "密码不能为空");
 
         LoginResponse response = userService.login(request);
+        log.info("用户登录成功: {}", request.getUsername());
         return ResultUtils.success(response);
     }
 }

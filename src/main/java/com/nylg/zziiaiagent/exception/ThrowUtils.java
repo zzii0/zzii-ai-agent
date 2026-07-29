@@ -34,6 +34,17 @@ public class ThrowUtils {
         throwIf(str == null || str.isEmpty(), errorCode, message);
     }
 
+    /**
+     * 拒绝 null / 空串 / 仅空白字符。
+     */
+    public static void throwIfBlank(String str, ErrorCode errorCode) {
+        throwIf(str == null || str.isBlank(), errorCode);
+    }
+
+    public static void throwIfBlank(String str, ErrorCode errorCode, String message) {
+        throwIf(str == null || str.isBlank(), errorCode, message);
+    }
+
     public static void throwIfEmpty(Collection<?> collection, ErrorCode errorCode) {
         throwIf(collection == null || collection.isEmpty(), errorCode);
     }

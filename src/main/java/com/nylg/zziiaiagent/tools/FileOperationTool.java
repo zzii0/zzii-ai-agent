@@ -2,23 +2,26 @@ package com.nylg.zziiaiagent.tools;
 
 import cn.hutool.core.io.FileUtil;
 import com.github.rholder.retry.RetryException;
-import com.github.rholder.retry.RetryerBuilder;
-import com.github.rholder.retry.StopStrategies;
-import com.github.rholder.retry.WaitStrategies;
 import com.nylg.zziiaiagent.constant.FileConstant;
+import com.nylg.zziiaiagent.exception.BusinessException;
+import com.nylg.zziiaiagent.util.SafePathUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.concurrent.Callable;
-import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public class FileOperationTool {
 
-    private static final int MAX_RETRY_ATTEMPTS = 3;
+    private static final int MAX_RETRY_ATTEMPTS = ToolRetryHelper.DEFAULT_MAX_ATTEMPTS;
     private static final long INITIAL_WAIT_TIME_MS = 500;
+    private static final int MAX_READ_CHARS = 512 * 1024;
+    private static final int MAX_WRITE_CHARS = 512 * 1024;
 
     private final String FILE_DIR = FileConstant.FILE_SAVE_DIR + "/file";
 
@@ -37,13 +40,32 @@ public class FileOperationTool {
             readFile(fileName="report.md")
             """)
     public String readFile(@ToolParam(description = "要读取的文件名") String fileName) {
-        String filePath = FILE_DIR + "/" + fileName;
+        if (fileName == null || fileName.isBlank()) {
+            return ToolResultHelper.blankParam("读取文件", "文件名");
+        }
 
+        final Path safePath;
+        try {
+            safePath = SafePathUtil.resolveUnder(FILE_DIR, fileName.trim());
+        } catch (BusinessException e) {
+            return ToolResultHelper.failure("读取文件", e.getMessage());
+        }
+
+        String filePath = safePath.toString();
         log.info("读取文件: {}", filePath);
 
         Callable<String> readCallable = () -> {
             try {
-                String content = FileUtil.readUtf8String(filePath);
+                if (!Files.exists(safePath)) {
+                    throw new IOException("文件不存在: " + fileName);
+                }
+                byte[] bytes = Files.readAllBytes(safePath);
+                String content = new String(bytes, StandardCharsets.UTF_8);
+                int originalLength = content.length();
+                if (originalLength > MAX_READ_CHARS) {
+                    content = content.substring(0, MAX_READ_CHARS)
+                            + "\n\n[内容已截断，原长度约 " + originalLength + " 字符]";
+                }
                 log.info("文件读取成功: {}", filePath);
                 return content;
             } catch (Exception e) {
@@ -52,22 +74,18 @@ public class FileOperationTool {
         };
 
         try {
-            String content = RetryerBuilder.<String>newBuilder()
-                    .withStopStrategy(StopStrategies.stopAfterAttempt(MAX_RETRY_ATTEMPTS))
-                    .withWaitStrategy(WaitStrategies.exponentialWait(INITIAL_WAIT_TIME_MS, TimeUnit.MILLISECONDS))
-                    .retryIfExceptionOfType(IOException.class)
-                    .build()
-                    .call(readCallable);
-
+            // 文件不存在属于确定性错误，不重试以免浪费时间
+            if (!Files.exists(safePath)) {
+                return ToolResultHelper.failure("读取文件", "文件不存在: " + fileName);
+            }
+            String content = ToolRetryHelper.callWithIoRetry(readCallable, MAX_RETRY_ATTEMPTS, INITIAL_WAIT_TIME_MS);
             return "文件读取成功：\n" + content;
-
         } catch (RetryException e) {
             log.error("文件读取失败，已达到最大重试次数: {}", filePath, e);
-            Throwable lastCause = e.getCause() != null ? e.getCause() : e;
-            return "...错误：" + lastCause.getMessage();
+            return ToolResultHelper.failure("读取文件", e);
         } catch (Exception e) {
             log.error("文件读取异常: {}", filePath, e);
-            return "读取文件失败：" + e.getMessage();
+            return ToolResultHelper.failure("读取文件", e);
         }
     }
 
@@ -90,8 +108,24 @@ public class FileOperationTool {
             @ToolParam(description = "要写入的文件名") String fileName,
             @ToolParam(description = "要写入的内容") String content) {
 
-        String filePath = FILE_DIR + "/" + fileName;
+        if (fileName == null || fileName.isBlank()) {
+            return ToolResultHelper.blankParam("写入文件", "文件名");
+        }
+        if (content == null) {
+            return ToolResultHelper.failure("写入文件", "内容不能为 null");
+        }
+        if (content.length() > MAX_WRITE_CHARS) {
+            return ToolResultHelper.failure("写入文件", "内容超过最大限制（" + MAX_WRITE_CHARS + " 字符）");
+        }
 
+        final Path safePath;
+        try {
+            safePath = SafePathUtil.resolveUnder(FILE_DIR, fileName.trim());
+        } catch (BusinessException e) {
+            return ToolResultHelper.failure("写入文件", e.getMessage());
+        }
+
+        String filePath = safePath.toString();
         log.info("写入文件: {}", filePath);
 
         Callable<String> writeCallable = () -> {
@@ -106,22 +140,13 @@ public class FileOperationTool {
         };
 
         try {
-            String result = RetryerBuilder.<String>newBuilder()
-                    .withStopStrategy(StopStrategies.stopAfterAttempt(MAX_RETRY_ATTEMPTS))
-                    .withWaitStrategy(WaitStrategies.exponentialWait(INITIAL_WAIT_TIME_MS, TimeUnit.MILLISECONDS))
-                    .retryIfExceptionOfType(IOException.class)
-                    .build()
-                    .call(writeCallable);
-
-            return result;
-
+            return ToolRetryHelper.callWithIoRetry(writeCallable, MAX_RETRY_ATTEMPTS, INITIAL_WAIT_TIME_MS);
         } catch (RetryException e) {
             log.error("文件写入失败，已达到最大重试次数: {}", filePath, e);
-            Throwable lastCause = e.getCause() != null ? e.getCause() : e;
-            return "...错误：" + lastCause.getMessage();
+            return ToolResultHelper.failure("写入文件", e);
         } catch (Exception e) {
             log.error("文件写入异常: {}", filePath, e);
-            return "写入文件失败：" + e.getMessage();
+            return ToolResultHelper.failure("写入文件", e);
         }
     }
 }

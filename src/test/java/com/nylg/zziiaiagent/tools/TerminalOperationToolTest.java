@@ -1,21 +1,34 @@
 package com.nylg.zziiaiagent.tools;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
-import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
-import org.springframework.boot.test.context.SpringBootTest;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
-@EnableAutoConfiguration(exclude = DataSourceAutoConfiguration.class)
 class TerminalOperationToolTest {
 
+    private final TerminalOperationTool tool = new TerminalOperationTool();
+
     @Test
-    void executeTerminalCommand() {
-        TerminalOperationTool tool = new TerminalOperationTool();
-        String command = "ls -l";
-        String result = tool.executeTerminalCommand(command);
-        assertNotNull(result);
+    void rejectsBlankAndShellMetachar() {
+        assertTrue(tool.executeTerminalCommand(" ").contains("不能为空"));
+        assertTrue(tool.executeTerminalCommand("dir | findstr x").contains("不被允许"));
+        assertTrue(tool.executeTerminalCommand("echo hi & whoami").contains("不被允许"));
+    }
+
+    @Test
+    void rejectsLooseEchoAndIpconfigArgs() {
+        assertTrue(tool.executeTerminalCommand("echo %PATH%").contains("不被允许"));
+        assertTrue(tool.executeTerminalCommand("ipconfig /all").contains("不被允许"));
+        assertTrue(tool.executeTerminalCommand("dir /s").contains("不被允许"));
+    }
+
+    @Test
+    void allowsSafeCommands() {
+        // whoami / hostname 在 Windows 上通常可执行
+        String whoami = tool.executeTerminalCommand("whoami");
+        assertFalse(whoami.contains("不被允许"), whoami);
+        String echo = tool.executeTerminalCommand("echo hello");
+        assertFalse(echo.contains("不被允许"), echo);
+        assertTrue(echo.toLowerCase().contains("hello") || echo.contains("hello"));
     }
 }

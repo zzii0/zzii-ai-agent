@@ -4,6 +4,7 @@ import com.nylg.zziiaiagent.common.BaseResponse;
 import com.nylg.zziiaiagent.common.ResultUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -21,9 +22,14 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(BusinessException.class)
-    public BaseResponse<?> businessExceptionHandler(BusinessException e) {
-        log.error("BusinessException: {}", e.getMessage(), e);
-        return ResultUtils.error(e.getCode(), e.getMessage());
+    public ResponseEntity<BaseResponse<?>> businessExceptionHandler(BusinessException e) {
+        if (ErrorHttpStatusMapper.isClientError(e.getCode())) {
+            log.warn("BusinessException: code={}, message={}", e.getCode(), e.getMessage());
+        } else {
+            log.error("BusinessException: code={}, message={}", e.getCode(), e.getMessage(), e);
+        }
+        HttpStatus status = ErrorHttpStatusMapper.toHttpStatus(e.getCode());
+        return ResponseEntity.status(status).body(ResultUtils.error(e.getCode(), e.getMessage()));
     }
 
     @ExceptionHandler(IOException.class)

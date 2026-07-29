@@ -1,6 +1,7 @@
 package com.nylg.zziiaiagent.advisor;
 
 import com.nylg.zziiaiagent.config.SecurityProperties;
+import com.nylg.zziiaiagent.util.KeywordListLoader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
@@ -14,9 +15,6 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import reactor.core.publisher.Flux;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -34,32 +32,8 @@ public class ContentFilterAdvisor implements CallAdvisor, StreamAdvisor {
     /**
      * 默认的违禁词列表
      */
-    private static final List<String> DEFAULT_PROHIBITED_WORDS = loadProhibitedWords();
-
-    /**
-     * 加载违禁词列表
-     * @return 违禁词列表
-     */
-    private static List<String> loadProhibitedWords() {
-        List<String> words = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                        Objects.requireNonNull(ContentFilterAdvisor.class.getClassLoader()
-                                .getResourceAsStream("document/prohibited-words.txt")),
-                        StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (!line.isEmpty()) {
-                    words.addAll(Arrays.asList(line.split(",")));
-                }
-            }
-            log.info("成功加载违禁词库，共{}个违禁词", words.size());
-        } catch (Exception e) {
-            log.error("加载违禁词库失败", e);
-        }
-        return words;
-    }
+    private static final List<String> DEFAULT_PROHIBITED_WORDS =
+            KeywordListLoader.loadCommaSeparated("document/prohibited-words.txt");
 
     public ContentFilterAdvisor(SecurityProperties securityProperties) {
         this.securityProperties = securityProperties;
@@ -73,9 +47,12 @@ public class ContentFilterAdvisor implements CallAdvisor, StreamAdvisor {
      */
     @Override
     public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain callAdvisorChain) {
+        if (!securityProperties.getContentFilter().isEnabled()) {
+            return callAdvisorChain.nextCall(chatClientRequest);
+        }
         String userText = extractUserText(chatClientRequest);
         if (userText != null && containsProhibitedWords(userText)) {
-            log.warn("违禁词校验拦截（同步调用）: {}", userText);
+            log.warn("违禁词校验拦截（同步调用），预览: {}", preview(userText));
             return buildRejectionResponse(chatClientRequest);
         }
         return callAdvisorChain.nextCall(chatClientRequest);
@@ -89,9 +66,12 @@ public class ContentFilterAdvisor implements CallAdvisor, StreamAdvisor {
      */
     @Override
     public Flux<ChatClientResponse> adviseStream(ChatClientRequest chatClientRequest, StreamAdvisorChain streamAdvisorChain) {
+        if (!securityProperties.getContentFilter().isEnabled()) {
+            return streamAdvisorChain.nextStream(chatClientRequest);
+        }
         String userText = extractUserText(chatClientRequest);
         if (userText != null && containsProhibitedWords(userText)) {
-            log.warn("违禁词校验拦截（流式调用）: {}", userText);
+            log.warn("违禁词校验拦截（流式调用），预览: {}", preview(userText));
             return Flux.just(buildRejectionResponse(chatClientRequest));
         }
         return streamAdvisorChain.nextStream(chatClientRequest);
@@ -168,5 +148,13 @@ public class ContentFilterAdvisor implements CallAdvisor, StreamAdvisor {
     @Override
     public int getOrder() {
         return -1;
+    }
+
+    private String preview(String text) {
+        if (text == null) {
+            return "";
+        }
+        String trimmed = text.trim().replaceAll("\\s+", " ");
+        return trimmed.length() <= 64 ? trimmed : trimmed.substring(0, 64) + "...";
     }
 }

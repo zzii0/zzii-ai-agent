@@ -107,7 +107,8 @@ export const chatWithManus = (message, chatId) => {
 }
 
 export const submitUserAnswer = (sessionId, answer) => {
-  return request.get('/ai/manus/answer', {
+  // 使用 POST，避免回答出现在查询字符串 / 访问日志中
+  return request.post('/ai/manus/answer', null, {
     params: { sessionId, answer }
   })
 }

@@ -1,27 +1,26 @@
 package com.nylg.zziiaiagent.interceptor;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nylg.zziiaiagent.common.HttpResponseWriter;
 import com.nylg.zziiaiagent.exception.ErrorCode;
+import com.nylg.zziiaiagent.exception.ErrorHttpStatusMapper;
 import com.nylg.zziiaiagent.util.JwtUtil;
 import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
-import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
-
 @Component
+@Slf4j
 public class AuthInterceptor implements HandlerInterceptor {
 
     @Resource
     private JwtUtil jwtUtil;
 
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    @Resource
+    private HttpResponseWriter httpResponseWriter;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -30,13 +29,16 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
 
         String token = request.getHeader("Authorization");
-
         if (token == null || token.isEmpty()) {
             token = request.getParameter("token");
         }
 
         if (token == null || token.isEmpty()) {
-            return writeUnauthorizedResponse(response, "未登录，请先登录");
+            log.warn("未登录访问: {} {}", request.getMethod(), request.getRequestURI());
+            httpResponseWriter.writeError(response,
+                    ErrorHttpStatusMapper.toHttpStatus(ErrorCode.NOT_LOGIN_ERROR),
+                    ErrorCode.NOT_LOGIN_ERROR, "未登录，请先登录");
+            return false;
         }
 
         if (token.startsWith("Bearer ")) {
@@ -44,30 +46,17 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
 
         if (!jwtUtil.validateToken(token)) {
-            return writeUnauthorizedResponse(response, "Token无效或已过期");
+            log.warn("Token无效或已过期: {} {}", request.getMethod(), request.getRequestURI());
+            httpResponseWriter.writeError(response,
+                    ErrorHttpStatusMapper.toHttpStatus(ErrorCode.NOT_LOGIN_ERROR),
+                    ErrorCode.NOT_LOGIN_ERROR, "Token无效或已过期");
+            return false;
         }
 
         Long userId = jwtUtil.getUserIdFromToken(token);
         String username = jwtUtil.getUsernameFromToken(token);
-
         request.setAttribute("userId", userId);
         request.setAttribute("username", username);
-
         return true;
-    }
-
-    private boolean writeUnauthorizedResponse(HttpServletResponse response, String message) {
-        try {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.setCharacterEncoding("UTF-8");
-            Map<String, Object> result = new HashMap<>();
-            result.put("code", ErrorCode.NOT_LOGIN_ERROR.getCode());
-            result.put("message", message);
-            response.getWriter().write(objectMapper.writeValueAsString(result));
-            return false;
-        } catch (IOException e) {
-            return false;
-        }
     }
 }

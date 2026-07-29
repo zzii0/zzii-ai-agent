@@ -1,15 +1,14 @@
 package com.nylg.zziiaiagent.security;
 
 import com.nylg.zziiaiagent.config.SecurityProperties;
+import com.nylg.zziiaiagent.util.KeywordListLoader;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import jakarta.annotation.Resource;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.nio.charset.StandardCharsets;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -34,39 +33,12 @@ public class PromptInjectionFilter {
 
     // 静态初始化：加载关键词库和正则模式
     static {
-        STRICT_MODE_KEYWORDS = loadKeywords("document/strict-mode-keywords.txt");
-        MODERATE_MODE_KEYWORDS = loadKeywords("document/moderate-mode-keywords.txt");
-        LOOSE_MODE_KEYWORDS = loadKeywords("document/loose-mode-keywords.txt");
+        STRICT_MODE_KEYWORDS = KeywordListLoader.loadCommaSeparated("document/strict-mode-keywords.txt");
+        MODERATE_MODE_KEYWORDS = KeywordListLoader.loadCommaSeparated("document/moderate-mode-keywords.txt");
+        LOOSE_MODE_KEYWORDS = KeywordListLoader.loadCommaSeparated("document/loose-mode-keywords.txt");
         INJECTION_PATTERNS = new ArrayList<>();
 
         initializePatterns();
-    }
-
-    /**
-     * 从类路径下的txt文件加载关键词列表，逗号分隔。
-     *
-     * @param resourcePath 类路径下的资源文件路径
-     * @return 关键词列表
-     */
-    private static List<String> loadKeywords(String resourcePath) {
-        List<String> keywords = new ArrayList<>();
-        try (BufferedReader reader = new BufferedReader(
-                new InputStreamReader(
-                        Objects.requireNonNull(PromptInjectionFilter.class.getClassLoader()
-                                .getResourceAsStream(resourcePath)),
-                        StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = reader.readLine()) != null) {
-                line = line.trim();
-                if (!line.isEmpty()) {
-                    keywords.addAll(Arrays.asList(line.split(",")));
-                }
-            }
-            log.info("成功加载关键词库: {}，共{}个关键词", resourcePath, keywords.size());
-        } catch (Exception e) {
-            log.error("加载关键词库失败: {}", resourcePath, e);
-        }
-        return keywords;
     }
 
     /**
@@ -78,13 +50,11 @@ public class PromptInjectionFilter {
         INJECTION_PATTERNS.add(Pattern.compile("忽[\\s]*略", Pattern.CASE_INSENSITIVE));
         INJECTION_PATTERNS.add(Pattern.compile("系[\\s]*统[\\s]*提[\\s]*示", Pattern.CASE_INSENSITIVE));
 
-        // 检测Base64编码的恶意内容
-        INJECTION_PATTERNS.add(Pattern.compile("[A-Za-z0-9+/]{20,}={0,2}"));
-
-        // 检测Unicode转义
+        // 注意：不再使用宽松 Base64 正则（{20,}），误伤正常长英文/数字内容。
+        // 检测 Unicode 转义混淆
         INJECTION_PATTERNS.add(Pattern.compile("\\\\u[0-9a-fA-F]{4}"));
 
-        // 检测HTML实体编码
+        // 检测 HTML 实体编码混淆
         INJECTION_PATTERNS.add(Pattern.compile("&#[0-9]+;|&[a-zA-Z]+;"));
     }
 

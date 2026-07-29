@@ -10,21 +10,20 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    // 认证拦截器
     @Resource
     private AuthInterceptor authInterceptor;
 
-    // 限流拦截器
     @Resource
     private RateLimitInterceptor rateLimitInterceptor;
+
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // 仅拦截 /ai/**；login/register 不在该路径下，exclude 仅为显式文档说明
         registry.addInterceptor(authInterceptor)
                 .addPathPatterns("/ai/**")
-                .excludePathPatterns(
-                        "/auth/login",
-                        "/auth/register"
-                );
+                .order(0);
+
+        // order 1：限流依赖 Auth 写入的 userId（strategy=user/combination）
         registry.addInterceptor(rateLimitInterceptor)
                 .addPathPatterns("/ai/love_app/**", "/ai/manus/**")
                 .order(1);
