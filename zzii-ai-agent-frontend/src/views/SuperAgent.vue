@@ -53,64 +53,20 @@ const currentSessionId = ref(null)
 const isGenerating = ref(false)
 let eventSource = null
 
-const API_BASE_URL = process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:8123/api'
-
 // 生成随机会话ID
 const generateChatId = () => {
   return 'manus_' + Math.random().toString(36).substring(2, 10)
 }
 
 const addMessage = (content, isUser, type = '') => {
-  const processedContent = processFileLinks(content);
+  // 存原始文本；HTML 转义与安全下载链接在 ChatRoom 渲染时处理
   messages.value.push({
-    content: processedContent,
+    content: content ?? '',
     isUser,
     type,
     time: new Date().getTime()
   })
 }
-
-const processFileLinks = (content) => {
-  if (!content) return content;
-
-  // 获取当前用户的 token
-  const token = localStorage.getItem('token') || '';
-
-  const filePattern = /(文件路径[：:]?\s*)(.*?[\\/](?:tmp|download)[\\/][^\s]+\.(?:pdf|jpg|jpeg|png|gif))/gi;
-
-  let result = content.replace(filePattern, (match, prefix, fullPath) => {
-    // 提取相对路径（逻辑不变）
-    let relativePath = '';
-    const tmpIndex = fullPath.lastIndexOf('/tmp/');
-    const tmpBackslashIndex = fullPath.lastIndexOf('\\tmp\\');
-    const downloadIndex = fullPath.lastIndexOf('/download/');
-    const downloadBackslashIndex = fullPath.lastIndexOf('\\download\\');
-
-    if (tmpIndex !== -1) {
-      relativePath = fullPath.substring(tmpIndex + 5);
-    } else if (tmpBackslashIndex !== -1) {
-      relativePath = fullPath.substring(tmpBackslashIndex + 6).replace(/\\/g, '/');
-    } else if (downloadIndex !== -1) {
-      relativePath = fullPath.substring(downloadIndex + 10);
-    } else if (downloadBackslashIndex !== -1) {
-      relativePath = fullPath.substring(downloadBackslashIndex + 11).replace(/\\/g, '/');
-    }
-
-    const fileName = fullPath.split(/[\\/]/).pop();
-    const isPDF = fileName.toLowerCase().endsWith('.pdf');
-    const icon = isPDF ? '📄' : '📥';
-
-    // 构建下载 URL，并加上 token 参数
-    let downloadUrl = `${API_BASE_URL}/ai/download?filePath=${encodeURIComponent(relativePath)}`;
-    if (token) {
-      downloadUrl += `&token=${encodeURIComponent(token)}`;
-    }
-
-    return `<a href="${downloadUrl}" target="_blank" class="file-download-link ${isPDF ? 'pdf-file' : ''}">${icon} ${fileName}</a>`;
-  });
-
-  return result;
-};
 
 const sendMessage = (message) => {
   addMessage(message, true, 'user-question')
@@ -460,33 +416,5 @@ onBeforeUnmount(() => {
     min-height: calc(100vh - 42px);
     height: calc(100vh - 42px);
   }
-}
-
-.file-download-link {
-  display: inline-flex;
-  align-items: center;
-  padding: 8px 16px;
-  background-color: #4CAF50;
-  color: white;
-  text-decoration: none;
-  border-radius: 4px;
-  font-weight: 500;
-  transition: all 0.3s;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-  margin: 8px 0;
-}
-
-.file-download-link:hover {
-  background-color: #45a049;
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-  transform: translateY(-1px);
-}
-
-.file-download-link.pdf-file {
-  background-color: #f44336;
-}
-
-.file-download-link.pdf-file:hover {
-  background-color: #da190b;
 }
 </style>

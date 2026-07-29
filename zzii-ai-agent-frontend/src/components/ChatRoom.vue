@@ -14,7 +14,7 @@
                 <span class="thought-icon">{{ expandedThoughts[index] ? '▼' : '▶' }}</span>
                 <span class="thought-label">💭 AI 思考过程</span>
               </div>
-              <div v-show="expandedThoughts[index]" class="thought-content" v-html="msg.content"></div>
+              <div v-show="expandedThoughts[index]" class="thought-content" v-html="safeAiHtml(msg.content)"></div>
             </div>
 
             <div v-else-if="msg.type === 'ai-step'" class="step-container">
@@ -22,7 +22,7 @@
                 <span class="step-icon">⚙️</span>
                 <span class="step-label">执行步骤</span>
               </div>
-              <div class="step-content" v-html="msg.content"></div>
+              <div class="step-content" v-html="safeAiHtml(msg.content)"></div>
             </div>
 
             <div v-else-if="msg.type === 'ai-tool'" class="tool-container">
@@ -30,17 +30,17 @@
                 <span class="tool-icon">🔧</span>
                 <span class="tool-label">调用工具</span>
               </div>
-              <div class="tool-content" v-html="msg.content"></div>
+              <div class="tool-content" v-html="safeAiHtml(msg.content)"></div>
             </div>
 
             <div v-else-if="msg.type === 'ai-question'" class="question-container">
               <div class="question-icon">❓</div>
-              <div class="question-content" v-html="msg.content"></div>
+              <div class="question-content" v-html="safeAiHtml(msg.content)"></div>
             </div>
 
             <div v-else-if="msg.type === 'ai-system'" class="system-message">
               <span class="system-icon">ℹ️</span>
-              <span v-html="msg.content"></span>
+              <span v-html="safeAiHtml(msg.content)"></span>
             </div>
 
             <div v-else-if="msg.type === 'ai-error'" class="error-container">
@@ -48,10 +48,10 @@
                 <span class="error-icon">⚠️</span>
                 <span class="error-label">安全警告</span>
               </div>
-              <div class="error-content" v-html="msg.content"></div>
+              <div class="error-content" v-html="safeAiHtml(msg.content)"></div>
             </div>
 
-            <div v-else class="message-content" v-html="msg.content"></div>
+            <div v-else class="message-content" v-html="safeAiHtml(msg.content)"></div>
 
             <div class="message-time">{{ formatTime(msg.time) }}</div>
           </div>
@@ -118,6 +118,15 @@
 <script setup>
 import { ref, onMounted, nextTick, watch } from 'vue'
 import AiAvatarFallback from './AiAvatarFallback.vue'
+import { toSafeAiHtml } from '../utils/safeHtml'
+
+const API_BASE_URL = process.env.NODE_ENV === 'production' ? '/api' : 'http://localhost:8123/api'
+
+const safeAiHtml = (content) =>
+  toSafeAiHtml(content, {
+    apiBaseUrl: API_BASE_URL,
+    token: localStorage.getItem('token') || ''
+  })
 
 const props = defineProps({
   messages: {
@@ -345,6 +354,14 @@ onMounted(() => {
   background-color: #45a049;
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
   transform: translateY(-1px);
+}
+
+.file-download-link.pdf-file {
+  background-color: #f44336;
+}
+
+.file-download-link.pdf-file:hover {
+  background-color: #da190b;
 }
 
 .message-time {
