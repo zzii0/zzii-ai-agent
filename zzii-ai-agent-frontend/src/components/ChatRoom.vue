@@ -10,11 +10,10 @@
           </div>
           <div class="message-bubble">
             <div v-if="msg.type === 'ai-thought'" class="thought-container">
-              <div class="thought-header" @click="toggleThought(index)">
-                <span class="thought-icon">{{ expandedThoughts[index] ? '▼' : '▶' }}</span>
+              <div class="thought-header">
                 <span class="thought-label">💭 AI 思考过程</span>
               </div>
-              <div v-show="expandedThoughts[index]" class="thought-content" v-html="safeAiHtml(msg.content)"></div>
+              <div class="thought-content" v-html="safeAiHtml(msg.content)"></div>
             </div>
 
             <div v-else-if="msg.type === 'ai-step'" class="step-container">
@@ -151,11 +150,6 @@ const emit = defineEmits(['send-message', 'submit-answer', 'stop-chat'])
 const inputMessage = ref('')
 const answerInput = ref('')
 const messagesContainer = ref(null)
-const expandedThoughts = ref({})
-
-const toggleThought = (index) => {
-  expandedThoughts.value[index] = !expandedThoughts.value[index]
-}
 
 const sendMessage = () => {
   if (!inputMessage.value.trim()) return
@@ -395,20 +389,7 @@ onMounted(() => {
 .thought-header {
   display: flex;
   align-items: center;
-  cursor: pointer;
-  user-select: none;
   padding: 4px 0;
-  transition: opacity 0.2s;
-}
-
-.thought-header:hover {
-  opacity: 0.8;
-}
-
-.thought-icon {
-  font-size: 12px;
-  margin-right: 8px;
-  color: #856404;
 }
 
 .thought-label {

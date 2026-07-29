@@ -10,7 +10,7 @@ public class DashScopeDemo {
     
     public static void main(String[] args) {
         // 从环境变量获取 API Key
-        String apiKey = testApiKey.API_KEY;
+        //String apiKey = testApiKey.API_KEY;
         
         // API URL
         String url = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation";
@@ -43,7 +43,7 @@ public class DashScopeDemo {
         
         // 发送请求
         String responseBody = HttpRequest.post(url)
-                .header("Authorization", "Bearer " + apiKey)
+                //.header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
                 .body(requestBody.toString())
                 .execute()

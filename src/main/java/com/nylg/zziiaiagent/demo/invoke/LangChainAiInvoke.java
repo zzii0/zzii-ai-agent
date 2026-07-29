@@ -7,7 +7,7 @@ public class LangChainAiInvoke {
 
     public static void main(String[] args) {
         ChatLanguageModel qwenModel = QwenChatModel.builder()
-                .apiKey(testApiKey.API_KEY)
+                //.apiKey(testApiKey.API_KEY)
                 .modelName("qwen-max")
                 .build();
         String answer = qwenModel.chat("你知道支付宝基金的狗总吗?");
