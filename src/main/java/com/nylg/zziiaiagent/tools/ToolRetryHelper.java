@@ -21,39 +21,32 @@ public final class ToolRetryHelper {
     }
 
     public static <T> T callWithIoRetry(Callable<T> callable, int maxAttempts, long initialWaitMs) throws Exception {
-        return buildIoRetryer(maxAttempts, initialWaitMs).call(callable);
+        Retryer<T> retryer = RetryerBuilder.<T>newBuilder()
+                .withStopStrategy(StopStrategies.stopAfterAttempt(maxAttempts))
+                .withWaitStrategy(WaitStrategies.exponentialWait(initialWaitMs, TimeUnit.MILLISECONDS))
+                .retryIfExceptionOfType(IOException.class)
+                .build();
+        return retryer.call(callable);
     }
 
     public static <T> T callWithExceptionRetry(Callable<T> callable, int maxAttempts, long initialWaitMs) throws Exception {
-        return buildExceptionRetryer(maxAttempts, initialWaitMs, null).call(callable);
+        return callWithExceptionRetry(callable, maxAttempts, initialWaitMs, null);
     }
 
     public static <T> T callWithExceptionRetry(Callable<T> callable,
                                                int maxAttempts,
                                                long initialWaitMs,
                                                Predicate<T> retryIfResult) throws Exception {
-        return buildExceptionRetryer(maxAttempts, initialWaitMs, retryIfResult).call(callable);
-    }
-
-    private static <T> Retryer<T> buildIoRetryer(int maxAttempts, long initialWaitMs) {
-        return RetryerBuilder.<T>newBuilder()
-                .withStopStrategy(StopStrategies.stopAfterAttempt(maxAttempts))
-                .withWaitStrategy(WaitStrategies.exponentialWait(initialWaitMs, TimeUnit.MILLISECONDS))
-                .retryIfExceptionOfType(IOException.class)
-                .build();
-    }
-
-    private static <T> Retryer<T> buildExceptionRetryer(int maxAttempts,
-                                                        long initialWaitMs,
-                                                        Predicate<T> retryIfResult) {
         RetryerBuilder<T> builder = RetryerBuilder.<T>newBuilder()
                 .withStopStrategy(StopStrategies.stopAfterAttempt(maxAttempts))
                 .withWaitStrategy(WaitStrategies.exponentialWait(initialWaitMs, TimeUnit.MILLISECONDS))
                 .retryIfException();
         if (retryIfResult != null) {
-            builder.retryIfResult(retryIfResult::test);
+            // 使用显式泛型 lambda，避免 Retryer 泛型退化为 Object
+            builder.retryIfResult((T input) -> retryIfResult.test(input));
         }
-        return builder.build();
+        Retryer<T> retryer = builder.build();
+        return retryer.call(callable);
     }
 
     public static String lastCauseMessage(Throwable e) {

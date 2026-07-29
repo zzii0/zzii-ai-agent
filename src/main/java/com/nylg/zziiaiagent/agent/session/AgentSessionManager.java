@@ -4,16 +4,19 @@ import com.nylg.zziiaiagent.agent.model.SseEventType;
 import com.nylg.zziiaiagent.config.AgentSessionProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.util.Iterator;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Agent 交互会话管理：SSE 连接、用户回答等待、停止/取消信号。
- * 替代 InteractiveAgent 中的静态 Map，便于测试与后续扩展（如 Redis）。
+ * <p>
+ * 当前为单机内存实现。多实例部署时请使用 sticky session，
+ * 确保 /manus/chat、/manus/stop、/manus/answer 命中同一 JVM。
  */
 @Component
 @Slf4j
@@ -24,7 +27,8 @@ public class AgentSessionManager {
 
     private final Map<String, UserAnswer> pendingAnswers = new ConcurrentHashMap<>();
     private final Map<String, SseEmitter> activeEmitters = new ConcurrentHashMap<>();
-    private final Set<String> cancelledSessions = ConcurrentHashMap.newKeySet();
+    /** sessionId -> 取消时间戳 */
+    private final Map<String, Long> cancelledAt = new ConcurrentHashMap<>();
 
     public long getSseTimeoutMs() {
         return properties.getSseTimeoutMs();
@@ -36,6 +40,18 @@ public class AgentSessionManager {
 
     public long getErrorSseTimeoutMs() {
         return properties.getErrorSseTimeoutMs();
+    }
+
+    public int getActiveEmitterCount() {
+        return activeEmitters.size();
+    }
+
+    public int getPendingAnswerCount() {
+        return pendingAnswers.size();
+    }
+
+    public int getCancelledSessionCount() {
+        return cancelledAt.size();
     }
 
     public UserAnswer createPendingQuestion(String sessionId) {
@@ -67,7 +83,7 @@ public class AgentSessionManager {
     }
 
     public boolean isCancelled(String sessionId) {
-        return cancelledSessions.contains(sessionId);
+        return cancelledAt.containsKey(sessionId);
     }
 
     public boolean shouldStop(String sessionId) {
@@ -75,7 +91,7 @@ public class AgentSessionManager {
     }
 
     public void registerEmitter(String sessionId, SseEmitter emitter) {
-        cancelledSessions.remove(sessionId);
+        clearCancelledFlag(sessionId);
         activeEmitters.put(sessionId, emitter);
         log.info("注册SSE会话: {}", sessionId);
     }
@@ -91,7 +107,7 @@ public class AgentSessionManager {
      * 主动停止会话：标记取消、唤醒等待线程、推送停止事件并关闭 SSE。
      */
     public boolean stopChat(String sessionId) {
-        cancelledSessions.add(sessionId);
+        markCancelledOnly(sessionId);
 
         UserAnswer pending = pendingAnswers.remove(sessionId);
         if (pending != null) {
@@ -128,11 +144,37 @@ public class AgentSessionManager {
      * 会话超时或错误时标记取消并清理 pending。
      */
     public void markCancelled(String sessionId) {
-        cancelledSessions.add(sessionId);
+        markCancelledOnly(sessionId);
         removePendingAnswer(sessionId);
     }
 
     public void clearCancelledFlag(String sessionId) {
-        cancelledSessions.remove(sessionId);
+        cancelledAt.remove(sessionId);
+    }
+
+    private void markCancelledOnly(String sessionId) {
+        cancelledAt.put(sessionId, System.currentTimeMillis());
+    }
+
+    /**
+     * 定期清理过期的取消标记，避免内存无限增长。
+     */
+    @Scheduled(fixedDelayString = "${agent.session.cleanup-interval-ms:60000}")
+    public void cleanupExpiredCancelled() {
+        long ttl = properties.getCancelledTtlMs();
+        long now = System.currentTimeMillis();
+        int removed = 0;
+        Iterator<Map.Entry<String, Long>> iterator = cancelledAt.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<String, Long> entry = iterator.next();
+            if (now - entry.getValue() > ttl) {
+                iterator.remove();
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            log.debug("清理过期取消会话标记: removed={}, remainingCancelled={}, activeEmitters={}, pending={}",
+                    removed, cancelledAt.size(), activeEmitters.size(), pendingAnswers.size());
+        }
     }
 }

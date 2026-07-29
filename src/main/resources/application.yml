@@ -100,11 +100,34 @@ security:
     custom-words: [ ]     # 自定义违禁词列表，可根据需要扩展
 
 # Agent 交互会话配置
+# Manus SSE/stop/answer 为单机内存状态：多实例需 sticky session，保证同一会话打到同一 JVM
 agent:
   session:
     sse-timeout-ms: 300000
     user-answer-timeout-ms: 300000
     error-sse-timeout-ms: 30000
+    cancelled-ttl-ms: 600000
+    cleanup-interval-ms: 60000
+
+# RAG 功能开关
+# local-vectorstore：启动时加载 Markdown 并 Embedding（有 API 开销）；不用 RAG 时可设 false
+# cloud：阿里云知识库顾问，默认关闭
+app:
+  rag:
+    local-vectorstore:
+      enabled: true
+    cloud:
+      enabled: false
+
+# Actuator（健康检查 /metrics）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
 
 # 修改日志级别，查看 Spring AI 更多调用细节
 logging:
@@ -112,3 +135,4 @@ logging:
     org.springframework.ai: DEBUG
     com.nylg.zziiaiagent.security: INFO
     com.nylg.zziiaiagent.interceptor: INFO
+    com.nylg.zziiaiagent.agent.session: INFO

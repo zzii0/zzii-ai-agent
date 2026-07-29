@@ -70,6 +70,10 @@ public class AIcontroller {
         }
     }
 
+    /**
+     * @deprecated 演示用 ServerSentEvent 封装，前端未使用；请用 /love_app/chat/sse
+     */
+    @Deprecated
     @GetMapping(value = "/love_app/chat/server_sent_event")
     public Flux<ServerSentEvent<String>> doChatWithLoveAppServerSentEvent(String message, String chatId) {
         try {
@@ -84,6 +88,10 @@ public class AIcontroller {
         }
     }
 
+    /**
+     * @deprecated 演示用 SseEmitter，前端未使用；请用 /love_app/chat/sse
+     */
+    @Deprecated
     @GetMapping(value = "/love_app/chat/sse_emitter")
     public SseEmitter doChatWithLoveAppServerSseEmitter(String message, String chatId) {
         try {
@@ -132,16 +140,7 @@ public class AIcontroller {
     }
 
     /**
-     * @deprecated 回答会出现在查询字符串中，请改用 POST /manus/answer
-     */
-    @Deprecated
-    @GetMapping(value = "/manus/answer")
-    public BaseResponse<String> submitUserAnswer(String sessionId, String answer) {
-        return acceptUserAnswer(sessionId, answer);
-    }
-
-    /**
-     * 推荐使用 POST，避免回答内容出现在查询字符串 / 访问日志中。
+     * 提交用户回答（POST）。勿使用 GET，避免回答进入查询串 / 访问日志。
      */
     @PostMapping(value = "/manus/answer")
     public BaseResponse<String> submitUserAnswerPost(

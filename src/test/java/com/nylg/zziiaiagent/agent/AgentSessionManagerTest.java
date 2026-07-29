@@ -66,4 +66,37 @@ class AgentSessionManagerTest {
         assertFalse(sessionManager.submitAnswer(sessionId, "again"));
         sessionManager.removePendingAnswer(sessionId);
     }
+
+    @Test
+    void cleanupExpiredCancelled_removesOldMarkers() {
+        AgentSessionProperties props = new AgentSessionProperties();
+        props.setCancelledTtlMs(1);
+        AgentSessionManager manager = new AgentSessionManager(props);
+
+        String sessionId = "test-ttl-" + System.nanoTime();
+        manager.markCancelled(sessionId);
+        assertTrue(manager.isCancelled(sessionId));
+        assertEquals(1, manager.getCancelledSessionCount());
+
+        try {
+            Thread.sleep(5);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        manager.cleanupExpiredCancelled();
+        assertFalse(manager.isCancelled(sessionId));
+        assertEquals(0, manager.getCancelledSessionCount());
+    }
+
+    @Test
+    void registerEmitter_clearsCancelledFlag() {
+        String sessionId = "test-reregister-" + System.nanoTime();
+        sessionManager.markCancelled(sessionId);
+        assertTrue(sessionManager.isCancelled(sessionId));
+
+        sessionManager.registerEmitter(sessionId, new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(1000L));
+        assertFalse(sessionManager.isCancelled(sessionId));
+        assertEquals(1, sessionManager.getActiveEmitterCount());
+        sessionManager.unregisterEmitter(sessionId);
+    }
 }

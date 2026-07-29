@@ -85,6 +85,23 @@ logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
 
+# Agent 交互会话（单机内存；多实例请配置 sticky session）
+agent:
+  session:
+    sse-timeout-ms: 300000
+    user-answer-timeout-ms: 300000
+    error-sse-timeout-ms: 30000
+    cancelled-ttl-ms: 600000
+    cleanup-interval-ms: 60000
+
+# RAG：生产若未使用本地知识库可关闭以加速启动
+app:
+  rag:
+    local-vectorstore:
+      enabled: ${APP_RAG_LOCAL_ENABLED:true}
+    cloud:
+      enabled: ${APP_RAG_CLOUD_ENABLED:false}
+
 # Actuator 健康检查（微信云托管健康检查需要）
 management:
   endpoints:
@@ -94,3 +111,6 @@ management:
   endpoint:
     health:
       show-details: when-authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}

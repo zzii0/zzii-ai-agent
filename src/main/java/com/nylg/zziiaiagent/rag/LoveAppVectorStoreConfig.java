@@ -5,6 +5,7 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -13,8 +14,10 @@ import java.util.List;
 
 /**
  * 恋爱大师向量数据库配置（初始化基于内存的向量数据库 Bean）
+ * 可通过 app.rag.local-vectorstore.enabled=false 关闭，避免启动时 Embedding 开销。
  */
 @Configuration
+@ConditionalOnProperty(name = "app.rag.local-vectorstore.enabled", havingValue = "true", matchIfMissing = true)
 public class LoveAppVectorStoreConfig {
 
     @Resource
